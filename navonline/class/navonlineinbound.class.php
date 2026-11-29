@@ -112,6 +112,7 @@ class NavOnlineInbound
 			$this->output = implode('; ', $this->errors);
 			return -1;
 		}
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';	// Not loaded when run by cron
 		dolibarr_set_const($this->db, $key, (string) $now, 'chaine', 0, 'NavOnline: end of the last inbound sync (insDate)', $conf->entity);
 		$this->output = 'NAV bejövő számlák ('.dol_print_date($from, 'dayhour').' óta beérkezett adatszolgáltatások): '.$res['found'].' találat, '.$res['new'].' új'.($res['changed'] ? ', '.$res['changed'].' megváltozott' : '');
 		return 0;
