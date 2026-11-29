@@ -175,7 +175,7 @@ class ActionsNavonline
 
 	/**
 	 * Fixed export price in EUR: on a EUR proposal / order / invoice of a customer on the export price level
-	 * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4), a product with "Export értékesítési ár (EUR)" (extrafield
+	 * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4), a product with "Export ár (EUR)" (extrafield
 	 * export_price_eur) gets exactly that EUR net unit price. Dolibarr computes line prices in the main currency and
 	 * converts them with the document rate, so the HUF unit price returned here is EUR price / document rate.
 	 *
