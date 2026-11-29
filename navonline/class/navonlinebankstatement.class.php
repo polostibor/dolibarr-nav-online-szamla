@@ -513,26 +513,53 @@ class NavOnlineBankStatement
 
 	/**
 	 * Record an unmatched entry as a various payment (bank charge, card purchase...) and pair it.
+	 * On an account in a foreign currency a plain bank line is recorded instead (as Bank > account > New transaction):
+	 * a Dolibarr various payment has no currency (its amount is in the company currency), the core form refuses it there.
 	 *
 	 * @param object $o     Entry row
 	 * @param string $mode  Payment mode code
 	 * @param string $label Label
 	 * @param User   $user  User
+	 * @param int    $categ Bank transaction category (0 = none)
 	 * @return int Bank line id, <0 on error
 	 */
-	public function createVarious($o, $mode, $label, $user)
+	public function createVarious($o, $mode, $label, $user, $categ = 0)
 	{
+		global $conf;
+
 		require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/paymentvarious.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 		$p = $this->db->prefix();
 		$typeId = (int) dol_getIdFromCode($this->db, $mode, 'c_paiement', 'code', 'id', 1);
+		$acc = new Account($this->db);
+		if ($acc->fetch((int) $o->fk_account) <= 0) {
+			$this->errors[] = 'A bankszámla nem található';
+			return -1;
+		}
+		$text = dol_trunc(trim($label) !== '' ? trim($label) : self::label($o), 250, 'right', 'UTF-8', 1);
+		$note = 'Bankkivonat-import: '.$o->booking_date.($o->stmt_id ? ', kivonat '.$o->stmt_id : '');
+		if ($acc->currency_code !== '' && $acc->currency_code !== $conf->currency) {
+			$datep = $this->db->jdate($o->booking_date);
+			$this->db->begin();
+			$lineId = $acc->addline($datep, $mode, $text, (float) $o->amount, '', $categ > 0 ? (int) $categ : 0, $user, '', '', '', $o->value_date ? $this->db->jdate($o->value_date) : $datep, '', null, $note);
+			if ($lineId <= 0 || $this->pair($o, (int) $lineId, $user) < 0) {
+				$this->db->rollback();
+				$this->errors[] = 'Banki tétel: '.($acc->error ?: 'nem jött létre');
+				return -1;
+			}
+			$this->db->commit();
+			$this->reconcilePaired((int) $o->fk_account, $user);
+			return (int) $lineId;
+		}
 		$pv = new PaymentVarious($this->db);
 		$pv->datep = $this->db->jdate($o->booking_date);
 		$pv->datev = $o->value_date ? $this->db->jdate($o->value_date) : $pv->datep;
 		$pv->sens = (float) $o->amount < 0 ? 0 : 1;
 		$pv->amount = abs((float) $o->amount);
 		$pv->type_payment = $typeId;
-		$pv->label = dol_trunc(trim($label) !== '' ? trim($label) : self::label($o), 250, 'right', 'UTF-8', 1);
-		$pv->note = 'Bankkivonat-import: '.$o->booking_date.($o->stmt_id ? ', kivonat '.$o->stmt_id : '');
+		$pv->label = $text;
+		$pv->note = $note;
+		$pv->category_transaction = $categ > 0 ? (int) $categ : 0;
 		$pv->accountid = $pv->fk_account = (int) $o->fk_account;
 		$pv->accountancy_code = '';
 		$pv->subledger_account = '';

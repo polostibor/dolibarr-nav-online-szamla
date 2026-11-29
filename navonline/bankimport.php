@@ -134,7 +134,7 @@ if ($row && $_SERVER['REQUEST_METHOD'] === 'POST' && $canWrite) {
 			$bs->reconcilePaired((int) $row->fk_account, $user);
 		}
 	} elseif ($action === 'various' && (int) $row->status === NavOnlineBankStatement::STATUS_OPEN) {
-		$r = $bs->createVarious($row, GETPOST('mode', 'aZ09') ?: NavOnlineBankStatement::suggestedMode($row), GETPOST('label', 'alphanohtml'), $user);
+		$r = $bs->createVarious($row, GETPOST('mode', 'aZ09') ?: NavOnlineBankStatement::suggestedMode($row), GETPOST('label', 'alphanohtml'), $user, GETPOSTINT('categ'));
 	} elseif ($action === 'transfer' && (int) $row->status === NavOnlineBankStatement::STATUS_OPEN) {
 		$r = $bs->createTransfer($row, GETPOSTINT('other'), (float) price2num(GETPOST('other_amount', 'alpha')), $user);
 	} elseif ($action === 'unpair' && in_array((int) $row->status, array(NavOnlineBankStatement::STATUS_PAIRED, NavOnlineBankStatement::STATUS_RECONCILED), true)) {
@@ -165,6 +165,12 @@ $accounts = array();
 $res = $db->query('SELECT rowid, ref, label, currency_code FROM '.$db->prefix().'bank_account WHERE clos = 0 AND entity IN ('.getEntity('bank_account').') ORDER BY ref');
 while ($res && ($o = $db->fetch_object($res))) {
 	$accounts[(int) $o->rowid] = $o;
+}
+// Bank transaction categories (Bank > Transaction categories)
+require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/bankcateg.class.php';
+$bankCategs = array();
+foreach ((new BankCateg($db))->fetchAll() as $bc) {
+	$bankCategs[(int) $bc->id] = $bc->label;
 }
 if ($accountId <= 0 || !isset($accounts[$accountId])) {
 	$accountId = (int) (getDolGlobalInt('FACTURE_RIB_NUMBER') ?: key($accounts));
@@ -242,7 +248,19 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 				print '<option value="'.$mc.'"'.($mc === $sug ? ' selected' : '').'>'.$ml.'</option>';
 			}
 			print '</select> <input type="text" name="label" class="flat maxwidth150" value="'.dol_escape_htmltag(NavOnlineBankStatement::label($o)).'">';
-			print ' <input type="submit" class="butAction smallpaddingimp" value="Egyéb '.((float) $o->amount < 0 ? 'kifizetés' : 'bevétel').'" title="Rögzítés a Dolibarrban egyéb '.((float) $o->amount < 0 ? 'kifizetésként' : 'bevételként').' (bankköltség, kártyás vásárlás...), párosítva"></form><br>';
+			if ($bankCategs) {
+				print ' <select name="categ" class="flat maxwidth150" title="Tranzakciókategória"><option value="0">–</option>';
+				foreach ($bankCategs as $cid => $clabel) {
+					print '<option value="'.((int) $cid).'">'.dol_escape_htmltag($clabel).'</option>';
+				}
+				print '</select>';
+			}
+			$foreignAcc = isset($accounts[(int) $o->fk_account]) && $accounts[(int) $o->fk_account]->currency_code !== '' && $accounts[(int) $o->fk_account]->currency_code !== $conf->currency;
+			if ($foreignAcc) {
+				print ' <input type="submit" class="butAction smallpaddingimp" value="Banki tétel" title="Rögzítés banki tranzakcióként a devizaszámlán (bankköltség, kártyás vásárlás...), párosítva. Egyéb kifizetés csak forintos számlán lehet."></form><br>';
+			} else {
+				print ' <input type="submit" class="butAction smallpaddingimp" value="Egyéb '.((float) $o->amount < 0 ? 'kifizetés' : 'bevétel').'" title="Rögzítés a Dolibarrban egyéb '.((float) $o->amount < 0 ? 'kifizetésként' : 'bevételként').' (bankköltség, kártyás vásárlás...), párosítva"></form><br>';
+			}
 			if (count($accounts) > 1) {
 				print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="transfer"><select name="other" class="flat">';
 				foreach ($accounts as $aid => $a) {
