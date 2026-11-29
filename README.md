@@ -91,6 +91,16 @@ Ez a tároló a Dolibarr `htdocs/custom` mappájának tartalma. Két modult tart
 
 A pénztárat a könyvelő vezeti. A Dolibarr pénztárszámláján (*NAVONLINE_CASH_BANK_ACCOUNT*) csak a készpénzes kiegyenlítések és a bank és pénztár közti átvezetések jelennek meg. A fizetési űrlapon a „Készpénz” fizetési mód magától a pénztárt választja ki. Ha egy pénztártétel miatt a pénztár egyenlege valamelyik nap végén negatív lesz (visszadátumozott kiadásnál egy későbbi nap is), a modul figyelmeztet. A rögzítést nem tiltja meg. A figyelmeztetés kiegyenlítéskor és egyéb kifizetéskor jelenik meg, a Bank menü oldalain pedig sávként is látszik (ez az átvezetésre is vonatkozik).
 
+### Leltárív
+
+A leltár kártyáján (*Termékek → Leltár*) három gomb nyitja meg a leltárívet PDF-ben. Raktáranként, cikkszám szerint listázza a tételeket, a végén üres sorokkal a listán nem szereplő, de megtalált tételeknek. Minden oldalon négy aláírási mező van (leltározó, ellenőr, anyagilag felelős, leltárvezető) és oldalszám.
+
+- *Leltárív*: vak számlálóív, a nyilvántartott mennyiség nélkül, hogy ne befolyásolja a számlálót.
+- *Leltárív nyilvántartással*: a nyilvántartás szerinti mennyiséggel.
+- *Leltárív eredménnyel* (lezárt leltárnál): a felvett mennyiséggel és az eltéréssel, irattárba.
+
+Alapból a nulla nyilvántartott és nulla felvett mennyiségű tételek kimaradnak. Az összes tételt az URL végére írt `&all=1` hozza be. Piszkozat leltárnál (még nincsenek sorai) a raktár mostani készletét listázza.
+
 ### Devizás szállítói számlák
 
 Devizás szállítói számla tételének forintösszege a devizás tételösszeg és a számla árfolyamának szorzata, nem a forintra váltott egységár szorzata a mennyiséggel. Például 15 × 49,3427 EUR 368,97-es árfolyamon: 740,14 × 368,97 = 273 089,46 Ft, nem 273 089,64 Ft. Így a teljes devizás kifizetés pontosan a forintösszeget adja, és a számla lezárul. A NAV-ból rögzített bejövő számlák a szállító által bejelentett forintösszegeket kapják. Árfolyamuk a bruttó NAV-os összegekből számolódik.

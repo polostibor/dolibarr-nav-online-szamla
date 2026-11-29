@@ -71,7 +71,7 @@ class modNavOnline extends DolibarrModules
 			'theme' => 0,
 			'css' => array(),
 			'js' => array(),
-			'hooks' => array('main', 'thirdpartycard', 'invoicecard', 'propalcard', 'ordercard', 'invoicesuppliercard', 'paymentdao', 'pdfgeneration'),	// class/actions_navonline.class.php: hides partner card fields (NAVONLINE_HIDE_THIRDPARTY_FIELDS); main: hides recurring invoices (NAVONLINE_HIDE_RECURRING_INVOICES); pdfgeneration: dates with dots in the PDFs
+			'hooks' => array('main', 'thirdpartycard', 'invoicecard', 'propalcard', 'ordercard', 'invoicesuppliercard', 'paymentdao', 'pdfgeneration', 'inventorycard'),	// class/actions_navonline.class.php: hides partner card fields (NAVONLINE_HIDE_THIRDPARTY_FIELDS); main: hides recurring invoices (NAVONLINE_HIDE_RECURRING_INVOICES); pdfgeneration: dates with dots in the PDFs
 			'moduleforexternal' => 0,
 			'websitetemplates' => 0,
 			'captcha' => 0,

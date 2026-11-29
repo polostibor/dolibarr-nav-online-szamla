@@ -724,6 +724,27 @@ JS;
 	}
 
 	/**
+	 * Inventory card (Products > Inventory): "Leltárív" buttons - blind count sheet, with the recorded quantity, and
+	 * for a closed inventory with the counted quantities (inventory_sheet.php, PDF in a new tab).
+	 *
+	 * @param array<string,mixed> $parameters Hook parameters
+	 * @param CommonObject        $object     Inventory
+	 * @return void
+	 */
+	private function navInventorySheetButtons($parameters, $object)
+	{
+		if (!in_array('inventorycard', explode(':', (string) ($parameters['context'] ?? '')), true) || !is_object($object) || ($object->element ?? '') !== 'inventory' || empty($object->id)) {
+			return;
+		}
+		$url = dol_buildpath('/navonline/inventory_sheet.php', 1).'?id='.((int) $object->id);
+		print '<a class="butAction" target="_blank" rel="noopener" href="'.$url.'" title="Számlálóív a mennyiségi leltárfelvételhez, a nyilvántartott mennyiség nélkül (vak leltár)">Leltárív</a>';
+		print '<a class="butAction" target="_blank" rel="noopener" href="'.$url.'&expected=1" title="Leltárív a nyilvántartás szerinti mennyiséggel">Leltárív nyilvántartással</a>';
+		if ((int) $object->status === 2) {	// Inventory::STATUS_RECORDED
+			print '<a class="butAction" target="_blank" rel="noopener" href="'.$url.'&counted=1" title="Leltárív a felvett mennyiségekkel és az eltéréssel (irattárba)">Leltárív eredménnyel</a>';
+		}
+	}
+
+	/**
 	 * "Visszáru bevételezése" / "Visszáru kiadása" button on a validated credit note with product lines; once done,
 	 * a disabled button with the date.
 	 *
@@ -736,6 +757,7 @@ JS;
 	public function addMoreActionsButtons($parameters, &$object, &$action, $hookmanager)
 	{
 		$this->navMrnCheckButton($parameters, $object);
+		$this->navInventorySheetButtons($parameters, $object);
 		if (!$this->navReturnApplies($parameters, $object)) {
 			return 0;
 		}
