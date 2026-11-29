@@ -84,7 +84,12 @@ Ez a tároló a Dolibarr `htdocs/custom` mappájának tartalma. Két modult tart
 *Bank → Bankkivonat importálása*: a bank havi kivonata (camt.053 XML) vagy a számlatörténet (XML) feltölthető. A bankszámlát a modul a fájlból ismeri fel, és ugyanaz a tétel akkor sem kerül be kétszer, ha mindkét fájlt beolvasod.
 
 - A tételeket a modul a Dolibarrban már rögzített banki tételekkel párosítja: azonos összeg, ±10 nap, és ha egyértelmű, a partner bankszámlaszáma vagy a közleményben szereplő számlaszám alapján. A havi kivonat a párosított tételeket a kivonatszámmal egyeztetettnek is jelöli, és ellenőrzi a nyitó- és záróegyenleget.
-- A párosítatlan tételeknél (bankköltség, kártyás vásárlás, saját számlák közötti átvezetés) a felkínált rögzítést tételenként te hagyod jóvá.
+- A párosítatlan tételeknél (bankköltség, kártyás vásárlás, saját számlák közötti átvezetés) a felkínált rögzítést tételenként te hagyod jóvá. Forintos számlán egyéb kifizetés vagy bevétel jön létre, devizás számlán sima banki tétel, mert a Dolibarr egyéb kifizetésének nincs pénzneme. Mindkettőhöz választható tranzakciókategória (*Bank → Tranzakciókategóriák*).
+- *Kiegyenlítés különbözettel*: ha egy kimenő tétel legfeljebb 5%-kal tér el egy nyitott szállítói számla forintos hátralékától (például kártyás fizetés devizás számlára, amikor a bank a saját árfolyamán vált), a modul a számlát teljesen kiegyenlíti, és lezárja. A különbözetet egyéb kifizetésként (vagy bevételként) rögzíti, alapból „Bankköltség” kategóriával. Mindkét banki tételt a kivonattételhez köti. Csak forintos bankszámlán használható.
+
+### Devizás szállítói számlák
+
+Devizás szállítói számla tételének forintösszege a devizás tételösszeg és a számla árfolyamának szorzata, nem a forintra váltott egységár szorzata a mennyiséggel. Például 15 × 49,3427 EUR 368,97-es árfolyamon: 740,14 × 368,97 = 273 089,46 Ft, nem 273 089,64 Ft. Így a teljes devizás kifizetés pontosan a forintösszeget adja, és a számla lezárul. A NAV-ból rögzített bejövő számlák a szállító által bejelentett forintösszegeket kapják. Árfolyamuk a bruttó NAV-os összegekből számolódik.
 
 ### Adóhatósági ellenőrzési adatszolgáltatás
 

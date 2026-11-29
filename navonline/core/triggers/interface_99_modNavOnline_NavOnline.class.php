@@ -155,6 +155,9 @@ class InterfaceNavOnline extends DolibarrTriggers
 			case 'LINEPROPAL_INSERT':
 			case 'LINEORDER_INSERT':
 				return $this->exactExportEurPrice($action, $object);
+			case 'LINEBILL_SUPPLIER_CREATE':
+			case 'LINEBILL_SUPPLIER_MODIFY':
+				return $this->supplierLineHufFromForeign($object);
 			case 'STOCK_MOVEMENT':
 				return $this->plainStockMovementLabel($object);
 			case 'BILL_SUPPLIER_VALIDATE':
@@ -1676,6 +1679,48 @@ class InterfaceNavOnline extends DolibarrTriggers
 		$this->db->free($resql);
 
 		return $obj ? $obj : null;
+	}
+
+	/**
+	 * Supplier invoice in a foreign currency: the HUF amounts of a line are its foreign currency amounts (as on the
+	 * invoice: qty x unit price, rounded) at the invoice rate - not qty x the unit price converted to HUF, which differs
+	 * by a few fillér when the foreign unit price has more decimals (15 x 49,3427 EUR at 368,97: 273 089,64 instead of
+	 * 740,14 x 368,97 = 273 089,46). Otherwise paying the whole foreign amount leaves a HUF remainder and the invoice
+	 * is not closed as paid. Runs before update_price() (the core recalculates a line only when its HT equals qty x
+	 * unit price, so the HUF amounts set here stay). Deposit / credit note deduction lines keep the HUF amount of their
+	 * source.
+	 *
+	 * @param SupplierInvoiceLine $line Line just inserted or updated
+	 * @return int 0
+	 */
+	private function supplierLineHufFromForeign($line)
+	{
+		global $conf;
+
+		if (!isModEnabled('multicurrency') || !is_object($line) || empty($line->id)) {
+			return 0;
+		}
+		$p = $this->db->prefix();
+		$sql = 'SELECT d.rowid, d.fk_remise_except, d.total_ht, d.tva, d.total_ttc, d.multicurrency_total_ht, d.multicurrency_total_tva, d.multicurrency_total_ttc,';
+		$sql .= ' f.multicurrency_code, f.multicurrency_tx FROM '.$p.'facture_fourn_det d JOIN '.$p.'facture_fourn f ON f.rowid = d.fk_facture_fourn WHERE d.rowid = '.((int) $line->id);
+		$o = $this->db->fetch_object($this->db->query($sql));
+		if (!$o || (string) $o->multicurrency_code === '' || (string) $o->multicurrency_code === $conf->currency || (float) $o->multicurrency_tx <= 0 || (int) $o->fk_remise_except > 0) {
+			return 0;
+		}
+		$tx = (float) $o->multicurrency_tx;	// units of the foreign currency per HUF
+		$ht = (float) price2num((float) $o->multicurrency_total_ht / $tx, 'MT');
+		$tva = (float) price2num((float) $o->multicurrency_total_tva / $tx, 'MT');
+		$ttc = (float) price2num($ht + $tva, 'MT');
+		if (abs($ht - (float) $o->total_ht) < 0.005 && abs($tva - (float) $o->tva) < 0.005 && abs($ttc - (float) $o->total_ttc) < 0.005) {
+			return 0;
+		}
+		if (!$this->db->query('UPDATE '.$p.'facture_fourn_det SET total_ht = '.price2num($ht).', tva = '.price2num($tva).', total_ttc = '.price2num($ttc).' WHERE rowid = '.((int) $o->rowid))) {
+			return $this->softFail('supplier line HUF amounts: '.$this->db->lasterror());
+		}
+		$line->total_ht = $ht;
+		$line->total_tva = $tva;
+		$line->total_ttc = $ttc;
+		return 0;
 	}
 
 	/**
