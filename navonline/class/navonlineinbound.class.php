@@ -877,8 +877,16 @@ class NavOnlineInbound
 			}
 			$f->fk_multicurrency = $mcId;
 			$f->multicurrency_code = $inv['currency'];
-			// Rate of the HUF amounts reported to NAV (some suppliers print a different exchangeRate than the one used)
-			$hufPerUnit = ($inv['netAmount'] != 0 && $inv['netAmountHuf'] != 0) ? $inv['netAmountHuf'] / $inv['netAmount'] : $inv['exchangeRate'];
+			// Rate of the HUF amounts reported to NAV (some suppliers print a different exchangeRate than the one used),
+			// from the gross amounts: net and VAT are rounded to HUF separately, and a payment of the whole foreign gross
+			// amount is converted with this rate - it must give the HUF gross exactly, or the invoice is not closed as paid
+			$gross = $inv['netAmount'] + $inv['vatAmount'];
+			$grossHuf = $inv['netAmountHuf'] + $inv['vatAmountHuf'];
+			if ($gross != 0 && $grossHuf != 0) {
+				$hufPerUnit = $grossHuf / $gross;
+			} else {
+				$hufPerUnit = ($inv['netAmount'] != 0 && $inv['netAmountHuf'] != 0) ? $inv['netAmountHuf'] / $inv['netAmount'] : $inv['exchangeRate'];
+			}
 			$invTx = $hufPerUnit > 0 ? 1 / $hufPerUnit : 1;	// as Dolibarr rate (units per HUF)
 			$f->multicurrency_tx = $invTx;
 		}
