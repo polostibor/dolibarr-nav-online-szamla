@@ -1,6 +1,8 @@
 -- NavOnline: bank statement entries imported from the bank (camt.053 statement, camt.052-like account history), one
 -- row per entry. status: 0 = open (no Dolibarr bank line), 1 = paired with a Dolibarr bank line (fk_bank),
--- 2 = reconciled (paired, and the entry is on an imported statement: the bank line is reconciled with stmt_id), 9 = ignored
+-- 2 = reconciled (paired, and the entry is on an imported statement: the bank line is reconciled with stmt_id), 9 = ignored.
+-- fk_bank_diff: second bank line of a settlement with difference (exchange difference of a card payment of a foreign
+-- currency invoice); fk_bank + fk_bank_diff = amount
 CREATE TABLE llx_navonline_bankimport (
 	rowid                integer AUTO_INCREMENT PRIMARY KEY NOT NULL,
 	entity               integer DEFAULT 1 NOT NULL,
@@ -20,6 +22,7 @@ CREATE TABLE llx_navonline_bankimport (
 	stmt_id              varchar(32) NULL,
 	source               varchar(8) NULL,
 	fk_bank              integer NULL,
+	fk_bank_diff         integer NULL,
 	status               smallint DEFAULT 0 NOT NULL,
 	note                 varchar(255) NULL,
 	import_file          varchar(255) NULL,

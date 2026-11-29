@@ -45,6 +45,8 @@ class NavOnlineBankStatement
 
 	/** Days around the booking date where a Dolibarr bank line is looked for */
 	const MATCH_DAYS = 10;
+	/** Largest exchange difference of a settlement with difference, % of the HUF value of the invoice */
+	const MAX_DIFF_PCT = 5;
 
 	/** @var DoliDB */
 	public $db;
@@ -330,7 +332,7 @@ class NavOnlineBankStatement
 		$sql = 'SELECT b.rowid, b.dateo, b.label FROM '.$p.'bank b WHERE b.fk_account = '.((int) $o->fk_account).' AND b.rappro = 0';
 		$sql .= ' AND ABS(b.amount - ('.((float) $o->amount).')) < 0.005';
 		$sql .= " AND b.dateo BETWEEN '".$this->db->idate($d - self::MATCH_DAYS * 86400)."' AND '".$this->db->idate($d + self::MATCH_DAYS * 86400)."'";
-		$sql .= ' AND NOT EXISTS (SELECT 1 FROM '.$p.'navonline_bankimport i WHERE i.fk_bank = b.rowid)';
+		$sql .= ' AND NOT EXISTS (SELECT 1 FROM '.$p.'navonline_bankimport i WHERE i.fk_bank = b.rowid OR i.fk_bank_diff = b.rowid)';
 		$sql .= ' ORDER BY ABS(DATEDIFF(b.dateo, '."'".$this->db->escape($o->booking_date)."'".')), b.rowid';
 		$res = $this->db->query($sql);
 		$out = array();
@@ -428,7 +430,7 @@ class NavOnlineBankStatement
 			$this->errors[] = 'A banki tétel nem ehhez a számlához vagy nem ehhez az összeghez tartozik';
 			return -1;
 		}
-		$busy = $this->db->fetch_object($this->db->query('SELECT rowid FROM '.$p.'navonline_bankimport WHERE fk_bank = '.((int) $lineId).' AND rowid <> '.((int) $o->rowid)));
+		$busy = $this->db->fetch_object($this->db->query('SELECT rowid FROM '.$p.'navonline_bankimport WHERE (fk_bank = '.((int) $lineId).' OR fk_bank_diff = '.((int) $lineId).') AND rowid <> '.((int) $o->rowid)));
 		if ($busy) {
 			$this->errors[] = 'Ez a Dolibarr banki tétel már egy másik kivonattételhez van párosítva';
 			return -1;
@@ -456,10 +458,10 @@ class NavOnlineBankStatement
 			return 0;
 		}
 		$p = $this->db->prefix();
-		$res = $this->db->query('SELECT rowid, fk_bank, stmt_id FROM '.$p.'navonline_bankimport WHERE entity = '.((int) $conf->entity).' AND fk_account = '.((int) $accountId).' AND status = '.self::STATUS_PAIRED." AND stmt_id IS NOT NULL AND stmt_id <> '' AND fk_bank > 0");
+		$res = $this->db->query('SELECT rowid, fk_bank, fk_bank_diff, stmt_id FROM '.$p.'navonline_bankimport WHERE entity = '.((int) $conf->entity).' AND fk_account = '.((int) $accountId).' AND status = '.self::STATUS_PAIRED." AND stmt_id IS NOT NULL AND stmt_id <> '' AND fk_bank > 0");
 		$n = 0;
 		while ($res && ($o = $this->db->fetch_object($res))) {
-			$ok = $this->db->query('UPDATE '.$p."bank SET rappro = 1, num_releve = '".$this->db->escape($o->stmt_id)."', fk_user_rappro = ".((int) $user->id).' WHERE rowid = '.((int) $o->fk_bank));
+			$ok = $this->db->query('UPDATE '.$p."bank SET rappro = 1, num_releve = '".$this->db->escape($o->stmt_id)."', fk_user_rappro = ".((int) $user->id).' WHERE rowid IN ('.((int) $o->fk_bank).', '.((int) $o->fk_bank_diff).')');
 			if ($ok && $this->db->query('UPDATE '.$p.'navonline_bankimport SET status = '.self::STATUS_RECONCILED.' WHERE rowid = '.((int) $o->rowid))) {
 				$n++;
 			}
@@ -477,9 +479,10 @@ class NavOnlineBankStatement
 	{
 		$p = $this->db->prefix();
 		if ((int) $o->status === self::STATUS_RECONCILED && (int) $o->fk_bank > 0) {
-			$this->db->query('UPDATE '.$p."bank SET rappro = 0, num_releve = NULL, fk_user_rappro = NULL WHERE rowid = ".((int) $o->fk_bank)." AND num_releve = '".$this->db->escape((string) $o->stmt_id)."'");
+			$this->db->query('UPDATE '.$p."bank SET rappro = 0, num_releve = NULL, fk_user_rappro = NULL WHERE rowid IN (".((int) $o->fk_bank).", ".((int) $o->fk_bank_diff).") AND num_releve = '".$this->db->escape((string) $o->stmt_id)."'");
 		}
-		return $this->db->query('UPDATE '.$p.'navonline_bankimport SET fk_bank = NULL, status = '.self::STATUS_OPEN.' WHERE rowid = '.((int) $o->rowid)) ? 1 : -1;
+		// The bank lines created from the entry (payment, various payment, difference) stay: delete them by hand if needed
+		return $this->db->query('UPDATE '.$p.'navonline_bankimport SET fk_bank = NULL, fk_bank_diff = NULL, status = '.self::STATUS_OPEN.' WHERE rowid = '.((int) $o->rowid)) ? 1 : -1;
 	}
 
 	/**
@@ -579,6 +582,155 @@ class NavOnlineBankStatement
 		$this->db->commit();
 		$this->reconcilePaired((int) $o->fk_account, $user);
 		return (int) $b->fk_bank;
+	}
+
+	/**
+	 * Open supplier invoices that an outgoing entry of an account in the company currency may settle with an exchange
+	 * difference (card payment of a foreign currency invoice: the bank converts with its own rate): remain to pay in HUF
+	 * within MAX_DIFF_PCT of the entry, but not equal (that is a plain pairing). Invoices whose supplier reference is in
+	 * the remittance first, then by the size of the difference.
+	 *
+	 * @param object $o Entry row
+	 * @return array<int,array{id:int,ref:string,ref_supplier:string,soc:string,remain:float,currency:string,diff:float,named:int}>
+	 */
+	public function diffCandidates($o)
+	{
+		global $conf;
+
+		$amount = -(float) $o->amount;
+		if ($amount <= 0 || !$this->accountInCompanyCurrency((int) $o->fk_account)) {
+			return array();
+		}
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.facture.class.php';
+		$p = $this->db->prefix();
+		$sql = 'SELECT f.rowid, f.ref, f.ref_supplier, f.total_ttc, f.multicurrency_code, s.nom FROM '.$p.'facture_fourn f JOIN '.$p.'societe s ON s.rowid = f.fk_soc';
+		$sql .= ' WHERE f.fk_statut = '.FactureFournisseur::STATUS_VALIDATED.' AND f.paye = 0 AND f.type IN ('.FactureFournisseur::TYPE_STANDARD.', '.FactureFournisseur::TYPE_DEPOSIT.')';
+		$sql .= ' AND f.entity IN ('.getEntity('invoice').')';
+		$sql .= ' AND f.total_ttc BETWEEN '.((float) ($amount / (1 + self::MAX_DIFF_PCT / 100) - 1)).' AND '.((float) ($amount / (1 - self::MAX_DIFF_PCT / 100) + 1));
+		$res = $this->db->query($sql);
+		$remit = strtoupper((string) $o->remittance.' '.(string) $o->tx_info.' '.(string) $o->counterparty);
+		$out = array();
+		while ($res && ($x = $this->db->fetch_object($res))) {
+			$f = new FactureFournisseur($this->db);
+			$f->id = (int) $x->rowid;
+			$f->total_ttc = (float) $x->total_ttc;
+			$remain = (float) price2num($f->getRemainToPay(0), 'MT');
+			$diff = (float) price2num($amount - $remain, 'MT');
+			if ($remain <= 0 || abs($diff) < 0.005 || abs($diff) > $remain * self::MAX_DIFF_PCT / 100) {
+				continue;
+			}
+			$named = (strlen((string) $x->ref_supplier) >= 4 && strpos($remit, strtoupper((string) $x->ref_supplier)) !== false) ? 1 : 0;
+			$out[] = array('id' => (int) $x->rowid, 'ref' => (string) $x->ref, 'ref_supplier' => (string) $x->ref_supplier, 'soc' => (string) $x->nom,
+				'remain' => $remain, 'currency' => (string) ($x->multicurrency_code ?: $conf->currency), 'diff' => $diff, 'named' => $named);
+		}
+		usort($out, function ($a, $b) {
+			return ($b['named'] - $a['named']) ?: (abs($a['diff']) <=> abs($b['diff']));
+		});
+		return array_slice($out, 0, 15);
+	}
+
+	/**
+	 * Settle a supplier invoice with an outgoing entry whose amount differs from the HUF value of the invoice: a supplier
+	 * payment of the whole remain to pay (in the invoice currency, so the invoice is closed) and the difference as a
+	 * various payment (more paid: expense; less paid: income), both paired with the entry (fk_bank, fk_bank_diff).
+	 *
+	 * @param object $o     Entry row (outgoing, on an account in the company currency)
+	 * @param int    $facid Supplier invoice (one of diffCandidates())
+	 * @param int    $categ Bank transaction category of the difference (0 = none)
+	 * @param User   $user  User
+	 * @return int Payment bank line id, <0 on error
+	 */
+	public function createSettlementWithDiff($o, $facid, $categ, $user)
+	{
+		global $conf, $langs;
+
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/paiementfourn.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/paymentvarious.class.php';
+		$ok = false;
+		foreach ($this->diffCandidates($o) as $c) {
+			$ok = $ok || $c['id'] === (int) $facid;
+		}
+		if (!$ok) {
+			$this->errors[] = 'Ez a számla nem egyenlíthető ki ezzel a tétellel különbözettel (nyitott szállítói számla, forintos bankszámla, legfeljebb '.self::MAX_DIFF_PCT.'% eltérés)';
+			return -1;
+		}
+		$f = new FactureFournisseur($this->db);
+		$soc = new Societe($this->db);
+		if ($f->fetch((int) $facid) <= 0 || $soc->fetch((int) $f->socid) <= 0) {
+			$this->errors[] = 'A számla nem található';
+			return -1;
+		}
+		$langs->loadLangs(array('bills', 'banks'));
+		$mode = self::suggestedMode($o);
+		$typeId = (int) dol_getIdFromCode($this->db, $mode, 'c_paiement', 'code', 'id', 1);
+		$date = $this->db->jdate($o->booking_date);
+		$charged = -(float) $o->amount;
+		$foreign = $f->multicurrency_code !== '' && $f->multicurrency_code !== $conf->currency;
+		$p = new PaiementFourn($this->db);
+		$p->datepaye = $date;
+		$p->amounts = $foreign ? array() : array($f->id => (float) price2num($f->getRemainToPay(0), 'MT'));
+		$p->multicurrency_amounts = $foreign ? array($f->id => (float) price2num($f->getRemainToPay(1), 'MT')) : array();
+		$p->multicurrency_code = array($f->id => $f->multicurrency_code);
+		$p->multicurrency_tx = array($f->id => $f->multicurrency_tx);
+		$p->paiementid = $typeId;
+		$p->paiementcode = $mode;
+		$p->num_payment = (string) $o->bank_ref;
+		$p->fk_account = (int) $o->fk_account;
+		$p->note_private = 'Bankkivonat-import: '.$o->booking_date.', terhelés '.price($charged).' '.$conf->currency.'; a különbözet külön tétel';
+		$this->db->begin();
+		if ($p->create($user, 1, $soc) <= 0 || $p->addPaymentToBank($user, 'payment_supplier', '(SupplierInvoicePayment)', (int) $o->fk_account, '', '') <= 0) {
+			$this->db->rollback();
+			$this->errors[] = 'Kiegyenlítés: '.$langs->trans((string) $p->error).' '.implode(', ', (array) $p->errors);
+			return -1;
+		}
+		$payLine = (int) $this->db->fetch_object($this->db->query('SELECT fk_bank FROM '.$this->db->prefix().'paiementfourn WHERE rowid = '.((int) $p->id)))->fk_bank;
+		$diff = (float) price2num($charged - (float) $p->amount, 'MT');
+		$diffLine = 0;
+		if (abs($diff) >= 0.005) {
+			$pv = new PaymentVarious($this->db);
+			$pv->datep = $pv->datev = $date;
+			$pv->sens = $diff > 0 ? 0 : 1;	// more charged than the invoice: expense, less: income
+			$pv->amount = abs($diff);
+			$pv->type_payment = $typeId;
+			$pv->label = dol_trunc('Árfolyamkülönbözet – '.$f->ref.' ('.$f->ref_supplier.', '.$soc->name.')', 250, 'right', 'UTF-8', 1);
+			$pv->note = 'Bankkivonat-import: '.$o->booking_date.', terhelés '.price($charged).', a számla forintértéke '.price((float) $p->amount).' '.$conf->currency;
+			$pv->accountid = $pv->fk_account = (int) $o->fk_account;
+			$pv->accountancy_code = '';
+			$pv->subledger_account = '';
+			$pv->category_transaction = $categ > 0 ? (int) $categ : 0;
+			$vid = $pv->create($user);
+			$r = $vid > 0 ? $this->db->fetch_object($this->db->query('SELECT fk_bank FROM '.$this->db->prefix().'payment_various WHERE rowid = '.((int) $vid))) : null;
+			if (!$r || (int) $r->fk_bank <= 0) {
+				$this->db->rollback();
+				$this->errors[] = 'Különbözet: '.$pv->error.' '.implode(', ', (array) $pv->errors);
+				return -1;
+			}
+			$diffLine = (int) $r->fk_bank;
+		}
+		$note = 'Kiegyenlítés '.$f->ref.' '.price((float) $p->amount).($diffLine ? ' + különbözet '.price($diff) : '');
+		$sql = 'UPDATE '.$this->db->prefix().'navonline_bankimport SET fk_bank = '.$payLine.', fk_bank_diff = '.($diffLine ?: 'NULL').', status = '.self::STATUS_PAIRED;
+		$sql .= ", note = '".$this->db->escape(dol_trunc($note, 250, 'right', 'UTF-8', 1))."' WHERE rowid = ".((int) $o->rowid);
+		if (!$this->db->query($sql)) {
+			$this->db->rollback();
+			$this->errors[] = $this->db->lasterror();
+			return -1;
+		}
+		$this->db->commit();
+		$this->reconcilePaired((int) $o->fk_account, $user);
+		return $payLine;
+	}
+
+	/**
+	 * @param int $accountId Bank account
+	 * @return bool The account is in the company currency
+	 */
+	private function accountInCompanyCurrency($accountId)
+	{
+		global $conf;
+
+		$o = $this->db->fetch_object($this->db->query('SELECT currency_code FROM '.$this->db->prefix().'bank_account WHERE rowid = '.((int) $accountId)));
+		return $o && ((string) $o->currency_code === '' || (string) $o->currency_code === $conf->currency);
 	}
 
 	/**

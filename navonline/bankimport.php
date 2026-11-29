@@ -48,6 +48,7 @@ if (!isModEnabled('navonline') || !isModEnabled('bank') || !$user->hasRight('ban
 }
 $canWrite = $user->hasRight('banque', 'modifier');
 $canReconcile = $user->hasRight('banque', 'consolidate');
+$canPaySupplier = $user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer');
 
 $action = GETPOST('action', 'aZ09');
 $id = GETPOSTINT('id');
@@ -135,6 +136,8 @@ if ($row && $_SERVER['REQUEST_METHOD'] === 'POST' && $canWrite) {
 		}
 	} elseif ($action === 'various' && (int) $row->status === NavOnlineBankStatement::STATUS_OPEN) {
 		$r = $bs->createVarious($row, GETPOST('mode', 'aZ09') ?: NavOnlineBankStatement::suggestedMode($row), GETPOST('label', 'alphanohtml'), $user, GETPOSTINT('categ'));
+	} elseif ($action === 'settlediff' && $canPaySupplier && GETPOSTINT('facid') > 0 && (int) $row->status === NavOnlineBankStatement::STATUS_OPEN) {
+		$r = $bs->createSettlementWithDiff($row, GETPOSTINT('facid'), GETPOSTINT('categ'), $user);
 	} elseif ($action === 'transfer' && (int) $row->status === NavOnlineBankStatement::STATUS_OPEN) {
 		$r = $bs->createTransfer($row, GETPOSTINT('other'), (float) price2num(GETPOST('other_amount', 'alpha')), $user);
 	} elseif ($action === 'unpair' && in_array((int) $row->status, array(NavOnlineBankStatement::STATUS_PAIRED, NavOnlineBankStatement::STATUS_RECONCILED), true)) {
@@ -229,6 +232,12 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 	print '<td class="nowraponall">'.dol_escape_htmltag((string) $o->stmt_id).'</td><td class="tdoverflowmax200">';
 	if ($o->fk_bank) {
 		print '<a href="'.DOL_URL_ROOT.'/compta/bank/line.php?rowid='.((int) $o->fk_bank).'">'.img_picto('', 'bank_account', 'class="pictofixedwidth"').'#'.((int) $o->fk_bank).'</a>';
+		if (!empty($o->fk_bank_diff)) {
+			print ' + <a href="'.DOL_URL_ROOT.'/compta/bank/line.php?rowid='.((int) $o->fk_bank_diff).'" title="Árfolyamkülönbözet">#'.((int) $o->fk_bank_diff).'</a>';
+		}
+		if (!empty($o->note)) {
+			print '<br><span class="opacitymedium small">'.dol_escape_htmltag((string) $o->note).'</span>';
+		}
 	}
 	print '</td><td><span class="badge badge-'.$statusLabels[(int) $o->status][1].'">'.$statusLabels[(int) $o->status][0].'</span></td><td class="nowraponall right">';
 	if ($canWrite) {
@@ -241,6 +250,23 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 					print '<option value="'.$c['id'].'">'.dol_escape_htmltag(dol_print_date($c['date'], 'day').' '.dol_trunc($c['label'], 30).($c['why'] ? ' ('.$c['why'].')' : '')).'</option>';
 				}
 				print '</select> <input type="submit" class="butAction smallpaddingimp" value="Párosítás"></form><br>';
+			}
+			$dcands = $canPaySupplier ? $bs->diffCandidates($o) : array();
+			if ($dcands) {
+				print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="settlediff"><select name="facid" class="flat maxwidth250">';
+				foreach ($dcands as $c) {
+					print '<option value="'.$c['id'].'">'.dol_escape_htmltag($c['ref'].' '.$c['ref_supplier'].' – '.dol_trunc($c['soc'], 20).': '.price($c['remain']).' Ft'.($c['currency'] !== $conf->currency ? ' ('.$c['currency'].')' : '').', különbözet '.price($c['diff'])).'</option>';
+				}
+				print '</select>';
+				if ($bankCategs) {
+					$defCateg = (int) array_search('Bankköltség', $bankCategs, true);
+					print ' <select name="categ" class="flat maxwidth150" title="A különbözet tranzakciókategóriája"><option value="0">–</option>';
+					foreach ($bankCategs as $cid => $clabel) {
+						print '<option value="'.((int) $cid).'"'.($cid === $defCateg ? ' selected' : '').'>'.dol_escape_htmltag($clabel).'</option>';
+					}
+					print '</select>';
+				}
+				print ' <input type="submit" class="butAction smallpaddingimp" value="Kiegyenlítés különbözettel" title="A szállítói számla teljes kiegyenlítése, a terhelés és a számla forintértéke közti különbözet (pl. kártyás devizaváltás) egyéb kifizetésként; mindkettő ehhez a tételhez párosítva"></form><br>';
 			}
 			print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="various"><select name="mode" class="flat">';
 			$sug = NavOnlineBankStatement::suggestedMode($o);
