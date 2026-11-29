@@ -2029,3 +2029,33 @@ function navonlineCashNegativeText($neg)
 	}
 	return 'Figyelem: a pénztár ('.$neg['ref'].') egyenlege negatív: '.price($neg['balance']).' Ft ('.$neg['date'].' végén). Hiányzó bevétel, rossz dátum vagy összeg? Ellenőrizd a pénztármozgásokat.';
 }
+
+/**
+ * The customer's own item number of a product (llx_navonline_custref, "Vevői cikkszámok" tab of the product card),
+ * '' when none. Cached per customer: a document asks it for each of its lines.
+ *
+ * @param DoliDB $db        Database
+ * @param int    $productId Product id
+ * @param int    $socId     Customer (third party) id
+ * @return string
+ */
+function navonlineCustomerRef($db, $productId, $socId)
+{
+	global $conf;
+	static $cache = array();
+
+	$productId = (int) $productId;
+	$socId = (int) $socId;
+	if ($productId <= 0 || $socId <= 0) {
+		return '';
+	}
+	if (!isset($cache[$socId])) {
+		$cache[$socId] = array();
+		$res = $db->query('SELECT fk_product, ref_customer FROM '.$db->prefix().'navonline_custref WHERE fk_soc = '.$socId.' AND entity = '.((int) $conf->entity));
+		while ($res && ($o = $db->fetch_object($res))) {
+			$cache[$socId][(int) $o->fk_product] = trim((string) $o->ref_customer);
+		}
+	}
+
+	return $cache[$socId][$productId] ?? '';
+}

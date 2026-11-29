@@ -137,6 +137,13 @@ Devizás szállítói számla tételének forintösszege a devizás tételössze
 - A jóváíró az eredeti számla díjadatával számol, negatív díjalappal. Ha nincs érvényes díjtétel, a sor kimarad, és a modul figyelmeztet; a jóváhagyást ez nem akadályozza meg. Új díjtétel új sor az első napjától, így a korábbi számlák díja nem változik.
 - A számlán (sponge_hu sablon) a díjköteles sor alatt és a végösszeg alatt külön blokkban látszik a díj. Tájékoztató adat: benne van az árban, a végösszeget nem változtatja.
 
+### Vevői cikkszámok
+
+A termékkártya *Vevői cikkszámok* fülén vevőnként megadható a vevő saját cikkszáma a termékhez. Ár nem tartozik hozzá: az ár továbbra is az árszintből (exportvevőnél az EUR-exportárból) jön.
+
+- A vevőnek kiállított számlán (sponge_hu) és szállítólevélen (espadon_hu) a tétel alatt szürkén jelenik meg: „Vevői cikkszám: …”, angolul „Customer item no.”, németül „Kundenartikelnummer”.
+- Vevőnként és termékenként egy cikkszám van; újbóli megadás felülírja. Szerkesztéshez termék-létrehozási jog kell.
+
 ### Élesítés előtt
 
 - Előbb a **tesztkörnyezetben** (`https://api-test.onlineszamla.nav.gov.hu/invoiceService/v3`) ellenőrizd a beküldést.
@@ -259,6 +266,13 @@ When you create or edit a partner, after you enter a Hungarian tax number the mo
 - When a customer invoice is validated, the module records the fee for each line: fee base = quantity × factor, fee = fee base × the rate valid on the date of supply. This applies only to Hungarian domestic sales (Hungarian seller and customer), on invoices, replacement invoices and credit notes; not on deposit or pro forma invoices.
 - A credit note uses the fee data of its original invoice, with a negative fee base. If no rate is valid, the line is left out and the module warns, but the validation goes ahead. A new rate is a new row from its first day, so the fee on earlier invoices doesn't change.
 - On the invoice (sponge_hu template), the fee is shown under the line and in a separate block below the totals. It is for information: it's included in the price and doesn't change the total.
+
+### Customer item numbers
+
+On the *Vevői cikkszámok* tab of a product card you enter the customer's own item number for the product, per customer. It has no price: the price still comes from the price level (for an export customer, from the EUR export price).
+
+- On the customer's invoice (sponge_hu) and delivery note (espadon_hu) it is shown in grey under the line: "Vevői cikkszám: …", in English "Customer item no.", in German "Kundenartikelnummer".
+- There is one item number per customer and product; entering it again overwrites it. Editing needs the right to create products.
 
 ### Before going live
 

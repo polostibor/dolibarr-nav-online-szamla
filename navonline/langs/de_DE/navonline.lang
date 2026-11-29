@@ -202,3 +202,6 @@ NavOnlineBankAccountsListMenu = Kontenliste
 NavOnlineBankAccountsListTitle = Bank- und Kassenkonten
 # X01: adóhatósági ellenőrzési adatszolgáltatás (23/2014. NGM rendelet 11/A. §)
 NavOnlineX01Title = Adóhatósági ellenőrzési adatszolgáltatás (Datenexport für die Steuerprüfung)
+# Vevői cikkszám (product card tab, invoice / delivery note lines)
+NavOnlineCustomerRefTab = Kundenartikelnummern
+NavOnlineCustomerRef = Kundenartikelnummer

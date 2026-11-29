@@ -112,6 +112,8 @@ class modNavOnline extends DolibarrModules
 			array('data' => 'invoice:+navonline:NavOnlineTab:navonline@navonline:$user->hasRight("navonline", "invoice", "read"):/navonline/invoice_nav.php?id=__ID__'),
 			// "EPR" tab on the product card: EPR / product fee codes of the product
 			array('data' => 'product:+navonlineepr:NavOnlineEprProductTab:navonline@navonline:$user->hasRight("produit", "lire"):/navonline/epr_product.php?id=__ID__'),
+			// "Vevői cikkszámok" tab on the product card: the customer's own item number, per customer (no price)
+			array('data' => 'product:+navonlinecustref:NavOnlineCustomerRefTab:navonline@navonline:$user->hasRight("produit", "lire"):/navonline/product_custref.php?id=__ID__'),
 		);
 		$this->dictionaries = array();
 		$this->boxes = array();

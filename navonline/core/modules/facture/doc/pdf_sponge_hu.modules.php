@@ -879,7 +879,7 @@ class pdf_sponge_hu extends ModelePDFFactures
 							$navY0 = $curY;
 							$this->printColDescContent($pdf, $navY0, 'desc', $object, $i, $outputlangs, 1, $hidedesc);
 							if ($pdf->getPage() == $navP0) {
-								$navNeed = max(6, $pdf->GetY() - $curY + (!$hideref && !empty($object->lines[$i]->product_ref) ? 4 : 0) + 1.6);
+								$navNeed = max(6, $pdf->GetY() - $curY + ($this->navLineRefText($object, $i, $hideref, $outputlangs) !== '' ? 4 : 0) + 1.6);
 							}
 							$pdf = $pdf->rollbackTransaction();
 						}
@@ -951,7 +951,7 @@ class pdf_sponge_hu extends ModelePDFFactures
 							if ($object->lines[$i]->special_code != SUBTOTALS_SPECIAL_CODE) {
 								// NavOnline: the product reference not before the label but on its own line under the description, 8 pt grey
 								$this->printColDescContent($pdf, $curY, 'desc', $object, $i, $outputlangs, 1, $hidedesc);
-								$navRef = (!$hideref && !empty($object->lines[$i]->product_ref)) ? (string) $object->lines[$i]->product_ref : '';
+								$navRef = $this->navLineRefText($object, $i, $hideref, $outputlangs);
 								if ($navRef !== '') {
 									$pdf->SetFont('', '', 8);
 									navonlinePdfColor($pdf, 'muted');
@@ -3381,6 +3381,31 @@ class pdf_sponge_hu extends ModelePDFFactures
 			$y = $pdf->GetY();
 		}
 		return $y;
+	}
+
+	/**
+	 * NavOnline: the grey reference line under a line description: the product reference (unless hidden) and the
+	 * customer's own item number of the product ("Vevői cikkszám: …", product card tab "Vevői cikkszámok").
+	 *
+	 * @param Facture   $object      Invoice
+	 * @param int       $i           Line index
+	 * @param int       $hideref     Hide the product reference
+	 * @param Translate $outputlangs Output language
+	 * @return string '' when there is nothing to show
+	 */
+	private function navLineRefText($object, $i, $hideref, $outputlangs)
+	{
+		$line = $object->lines[$i];
+		$parts = array();
+		if (!$hideref && !empty($line->product_ref)) {
+			$parts[] = (string) $line->product_ref;
+		}
+		$custRef = navonlineCustomerRef($this->db, (int) ($line->fk_product ?? 0), (int) $object->socid);
+		if ($custRef !== '') {
+			$parts[] = $outputlangs->transnoentities('NavOnlineCustomerRef').': '.$custRef;
+		}
+
+		return implode('   ·   ', $parts);
 	}
 
 	/**

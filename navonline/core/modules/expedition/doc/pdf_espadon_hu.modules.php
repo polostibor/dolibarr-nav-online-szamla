@@ -20,9 +20,10 @@
  * \ingroup navonline
  * \brief   Shipment (szállítólevél) PDF: core espadon with the customer's order number on its own header line.
  *
- * Only _pagehead() is overridden: a copy of the core espadon (Dolibarr 24.0) method where the order line no longer
- * carries the customer ref in parentheses and a "Vevő rendelésszáma" line follows the order date. After a Dolibarr
- * upgrade compare the method with the new core file.
+ * Lines: the customer's own item number under the description (printColDescContent). Page head: _pagehead() is a
+ * copy of the core espadon (Dolibarr 24.0) method where the order line no longer carries the customer ref in
+ * parentheses and a "Vevő rendelésszáma" line follows the order date. After a Dolibarr upgrade compare the method
+ * with the new core file.
  */
 
 require_once DOL_DOCUMENT_ROOT.'/core/modules/expedition/doc/pdf_espadon.modules.php';
@@ -240,6 +241,36 @@ class pdf_espadon_hu extends pdf_espadon
 		$pdf->SetFont('', '', 9.5);	// typography
 		navonlinePdfColor($pdf, 'text');
 		parent::printStdColumnContent($pdf, $curY, $colKey, $columnText);
+	}
+
+	/**
+	 * Line description, then the customer's own item number of the product ("Vevői cikkszám: …", product card tab
+	 * "Vevői cikkszámok") on its own line, 8 pt grey. Core espadon takes the line height from GetY() after this call.
+	 *
+	 * @param TCPDF      $pdf            PDF
+	 * @param float      $curY           Y
+	 * @param string     $colKey         Column
+	 * @param Expedition $object         Shipment
+	 * @param int        $i              Line index
+	 * @param Translate  $outputlangs    Output language
+	 * @param int        $hideref        Hide the product reference
+	 * @param int        $hidedesc       Hide the description
+	 * @param int        $issupplierline Supplier line
+	 * @return void
+	 */
+	public function printColDescContent($pdf, &$curY, $colKey, $object, $i, $outputlangs, $hideref = 0, $hidedesc = 0, $issupplierline = 0)
+	{
+		parent::printColDescContent($pdf, $curY, $colKey, $object, $i, $outputlangs, $hideref, $hidedesc, $issupplierline);
+		$custRef = navonlineCustomerRef($this->db, (int) ($object->lines[$i]->fk_product ?? 0), (int) $object->socid);
+		if ($custRef === '' || empty($this->cols[$colKey])) {
+			return;
+		}
+		$font = $pdf->getFontSizePt();
+		$pdf->SetFont('', '', 8);
+		navonlinePdfColor($pdf, 'muted');
+		$pdf->MultiCell($this->cols[$colKey]['width'], 0, $outputlangs->convToOutputCharset($outputlangs->transnoentities('NavOnlineCustomerRef').': '.$custRef), 0, 'L', false, 1, $this->getColumnContentXStart($colKey), $pdf->GetY() + 0.3);
+		navonlinePdfColor($pdf, 'text');
+		$pdf->SetFont('', '', $font);
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
