@@ -894,6 +894,7 @@ class NavOnlineInbound
 			$f->fetch($id);
 			$f->multicurrency_tx = $invTx;
 		}
+		$lineSql = array();
 		foreach ($inv['lines'] as $i => $l) {
 			$fkProduct = $this->productForCode($soc->id, $l['code']);
 			$desc = $l['description'].($l['code'] !== '' && !$fkProduct ? "\nCikkszám: ".$l['code'] : '');
@@ -931,6 +932,7 @@ class NavOnlineInbound
 			} else {
 				$sql .= ', multicurrency_total_ht = '.price2num($netHuf).', multicurrency_total_tva = '.price2num($vatHuf).', multicurrency_total_ttc = '.price2num($netHuf + $vatHuf);
 			}
+			$lineSql[] = $sql.' WHERE rowid = '.((int) $r);
 			if (!$this->db->query($sql.' WHERE rowid = '.((int) $r))) {
 				$this->db->rollback();
 				$this->errors[] = 'Tétel '.($i + 1).': '.$this->db->lasterror();
@@ -949,6 +951,15 @@ class NavOnlineInbound
 		}
 		$hookmanager->initHooks(array('invoicesuppliercard'));
 		$this->markRecorded($row, $id, $soc->id, '');
+		// Adding a line recalculates the lines already there (the hook only protects them once the row is linked, just
+		// above): the NAV amounts of every line are written again before the totals
+		foreach ($lineSql as $sql) {
+			if (!$this->db->query($sql)) {
+				$this->db->rollback();
+				$this->errors[] = $this->db->lasterror();
+				return -1;
+			}
+		}
 		$f->update_price(1);
 		$this->linkDocuments($id, (int) $soc->id, $links);
 		if ($kind === 'increase' && $origId) {
