@@ -218,18 +218,20 @@ $modes = array('VIR' => 'Átutalás', 'PRE' => 'Bankköltség / beszedés', 'CB'
 $sql = 'SELECT * FROM '.$db->prefix().'navonline_bankimport WHERE entity = '.((int) $conf->entity).' AND fk_account = '.$accountId.($status === 'all' ? '' : ' AND status = '.((int) $status));
 $sql .= ' ORDER BY booking_date DESC, rowid DESC';
 $resql = $db->query($sql);
-print '<div class="div-table-responsive"><table class="noborder centpercent">';
-print '<tr class="liste_titre"><th>Könyvelés</th><th class="right">Összeg</th><th>Partner</th><th>Közlemény</th><th>Típus</th><th>Kivonat</th><th>Dolibarr banki tétel</th><th>Állapot</th><th></th></tr>';
+$sqlStmt = 'SELECT COUNT(*) AS n FROM '.$db->prefix().'navonline_bankimport WHERE entity = '.((int) $conf->entity).' AND fk_account = '.$accountId.($status === 'all' ? '' : ' AND status = '.((int) $status))." AND stmt_id IS NOT NULL AND stmt_id <> ''";
+$showStmt = (int) $db->fetch_object($db->query($sqlStmt))->n > 0;
+print '<div class="div-table-responsive" style="width: 0; min-width: 100%;"><table class="noborder centpercent">';
+print '<tr class="liste_titre"><th>Könyvelés</th><th class="right">Összeg</th><th>Partner</th><th>Közlemény</th><th>Típus</th>'.($showStmt ? '<th>Kivonat</th>' : '').'<th>Dolibarr banki tétel</th><th>Állapot</th><th></th></tr>';
 $num = 0;
 while ($resql && ($o = $db->fetch_object($resql))) {
 	$num++;
 	print '<tr class="oddeven">';
 	print '<td class="nowraponall">'.dol_escape_htmltag($o->booking_date).'</td>';
-	print '<td class="right nowraponall'.((float) $o->amount < 0 ? ' amountremaintopay' : ' amountpaymentcomplete').'">'.price($o->amount, 0, $langs, 1, -1, -1, $o->currency).'</td>';
-	print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag(trim($o->counterparty.' '.$o->counterparty_account)).'">'.dol_escape_htmltag((string) $o->counterparty).($o->counterparty_account ? '<br><span class="opacitymedium small">'.dol_escape_htmltag($o->counterparty_account).'</span>' : '').'</td>';
-	print '<td class="tdoverflowmax250" title="'.dol_escape_htmltag((string) $o->remittance).'">'.dol_escape_htmltag((string) $o->remittance).'</td>';
-	print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag((string) $o->tx_info).'">'.dol_escape_htmltag((string) $o->tx_info).'</td>';
-	print '<td class="nowraponall">'.dol_escape_htmltag((string) $o->stmt_id).'</td><td class="tdoverflowmax200">';
+	print '<td class="right nowraponall"><span class="'.((float) $o->amount < 0 ? 'amountneg' : 'amount').'">'.price($o->amount, 0, $langs, 1, -1, -1, $o->currency).'</span></td>';
+	print '<td class="tdoverflowmax125" title="'.dol_escape_htmltag(trim($o->counterparty.' '.$o->counterparty_account)).'">'.dol_escape_htmltag((string) $o->counterparty).($o->counterparty_account ? '<br><span class="opacitymedium small">'.dol_escape_htmltag($o->counterparty_account).'</span>' : '').'</td>';
+	print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag((string) $o->remittance).'">'.dol_escape_htmltag((string) $o->remittance).'</td>';
+	print '<td class="tdoverflowmax125" title="'.dol_escape_htmltag((string) $o->tx_info).'">'.dol_escape_htmltag((string) $o->tx_info).'</td>';
+	print ($showStmt ? '<td class="nowraponall">'.dol_escape_htmltag((string) $o->stmt_id).'</td>' : '').'<td class="tdoverflowmax125" title="'.dol_escape_htmltag((string) $o->note).'">';
 	if ($o->fk_bank) {
 		print '<a href="'.DOL_URL_ROOT.'/compta/bank/line.php?rowid='.((int) $o->fk_bank).'">'.img_picto('', 'bank_account', 'class="pictofixedwidth"').'#'.((int) $o->fk_bank).'</a>';
 		if (!empty($o->fk_bank_diff)) {
@@ -239,7 +241,7 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 			print '<br><span class="opacitymedium small">'.dol_escape_htmltag((string) $o->note).'</span>';
 		}
 	}
-	print '</td><td><span class="badge badge-'.$statusLabels[(int) $o->status][1].'">'.$statusLabels[(int) $o->status][0].'</span></td><td class="nowraponall right">';
+	print '</td><td><span class="badge badge-'.$statusLabels[(int) $o->status][1].'">'.$statusLabels[(int) $o->status][0].'</span></td><td class="right" style="min-width: 210px; max-width: 440px;">';
 	if ($canWrite) {
 		$hidden = '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="id" value="'.((int) $o->rowid).'"><input type="hidden" name="status" value="'.dol_escape_htmltag($status).'">';
 		if ((int) $o->status === NavOnlineBankStatement::STATUS_OPEN) {
@@ -268,7 +270,7 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 				}
 				print ' <input type="submit" class="butAction smallpaddingimp" value="Kiegyenlítés különbözettel" title="A szállítói számla teljes kiegyenlítése, a terhelés és a számla forintértéke közti különbözet (pl. kártyás devizaváltás) egyéb kifizetésként; mindkettő ehhez a tételhez párosítva"></form><br>';
 			}
-			print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="various"><select name="mode" class="flat">';
+			print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="various"><select name="mode" class="flat maxwidth125">';
 			$sug = NavOnlineBankStatement::suggestedMode($o);
 			foreach ($modes as $mc => $ml) {
 				print '<option value="'.$mc.'"'.($mc === $sug ? ' selected' : '').'>'.$ml.'</option>';
@@ -288,7 +290,7 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 				print ' <input type="submit" class="butAction smallpaddingimp" value="Egyéb '.((float) $o->amount < 0 ? 'kifizetés' : 'bevétel').'" title="Rögzítés a Dolibarrban egyéb '.((float) $o->amount < 0 ? 'kifizetésként' : 'bevételként').' (bankköltség, kártyás vásárlás...), párosítva"></form><br>';
 			}
 			if (count($accounts) > 1) {
-				print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="transfer"><select name="other" class="flat">';
+				print '<form method="POST" action="'.$self.'" class="inline-block">'.$hidden.'<input type="hidden" name="action" value="transfer"><select name="other" class="flat maxwidth125">';
 				foreach ($accounts as $aid => $a) {
 					if ($aid !== (int) $o->fk_account) {
 						print '<option value="'.$aid.'">'.dol_escape_htmltag(((float) $o->amount > 0 ? 'innen: ' : 'ide: ').$a->ref).'</option>';
@@ -307,7 +309,7 @@ while ($resql && ($o = $db->fetch_object($resql))) {
 	print '</td></tr>';
 }
 if (!$num) {
-	print '<tr><td colspan="9"><span class="opacitymedium">Nincs tétel. Töltsd fel a bank havi kivonatát (camt.053) vagy a számlatörténetet (XML).</span></td></tr>';
+	print '<tr><td colspan="'.($showStmt ? 9 : 8).'"><span class="opacitymedium">Nincs tétel. Töltsd fel a bank havi kivonatát (camt.053) vagy a számlatörténetet (XML).</span></td></tr>';
 }
 print '</table></div>';
 
