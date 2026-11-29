@@ -468,6 +468,25 @@ JS;
 			}
 		}
 
+		// Bank pages: a cash account with a negative day (transfers have no trigger, so this catches them too)
+		if (empty($GLOBALS['navonline_cash_neg']) && preg_match('#/compta/bank/[a-z_]+\.php$#', (string) ($_SERVER['PHP_SELF'] ?? ''))) {
+			$GLOBALS['navonline_cash_neg'] = 1;
+			require_once dirname(__DIR__).'/lib/navonline.lib.php';
+			$texts = array();
+			$res = $this->db->query('SELECT rowid FROM '.$this->db->prefix().'bank_account WHERE courant = 2 AND clos = 0 AND entity IN ('.getEntity('bank_account').')');
+			while ($res && ($o = $this->db->fetch_object($res))) {
+				$t = navonlineCashNegativeText(navonlineCashFirstNegative($this->db, (int) $o->rowid));
+				if ($t !== '') {
+					$texts[] = $t;
+				}
+			}
+			if ($texts) {
+				print "\n<!-- NavOnline: negative cash balance -->\n<script>\njQuery(function ($) {\n";
+				print "\tvar box = $('<div class=\"warning\"></div>').text(".json_encode(implode(' ', $texts)).");\n";
+				print "\tvar t = $('#id-right .fiche').first(); (t.length ? t : $('#id-right')).prepend(box);\n});\n</script>\n";
+			}
+		}
+
 		// Customer / supplier payment form: payment mode "Készpénz" (LIQ) -> the cash account (NAVONLINE_CASH_BANK_ACCOUNT),
 		// another mode -> back to a bank account. Dolibarr accepts only LIQ lines on a cash account.
 		$cashAcc = getDolGlobalInt('NAVONLINE_CASH_BANK_ACCOUNT');

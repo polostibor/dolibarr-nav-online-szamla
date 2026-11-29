@@ -87,6 +87,10 @@ Ez a tároló a Dolibarr `htdocs/custom` mappájának tartalma. Két modult tart
 - A párosítatlan tételeknél (bankköltség, kártyás vásárlás, saját számlák közötti átvezetés) a felkínált rögzítést tételenként te hagyod jóvá. Forintos számlán egyéb kifizetés vagy bevétel jön létre, devizás számlán sima banki tétel, mert a Dolibarr egyéb kifizetésének nincs pénzneme. Mindkettőhöz választható tranzakciókategória (*Bank → Tranzakciókategóriák*).
 - *Kiegyenlítés különbözettel*: ha egy kimenő tétel legfeljebb 5%-kal tér el egy nyitott szállítói számla forintos hátralékától (például kártyás fizetés devizás számlára, amikor a bank a saját árfolyamán vált), a modul a számlát teljesen kiegyenlíti, és lezárja. A különbözetet egyéb kifizetésként (vagy bevételként) rögzíti, alapból „Bankköltség” kategóriával. Mindkét banki tételt a kivonattételhez köti. Csak forintos bankszámlán használható.
 
+### Pénztár
+
+A pénztárat a könyvelő vezeti. A Dolibarr pénztárszámláján (*NAVONLINE_CASH_BANK_ACCOUNT*) csak a készpénzes kiegyenlítések és a bank és pénztár közti átvezetések jelennek meg. A fizetési űrlapon a „Készpénz” fizetési mód magától a pénztárt választja ki. Ha egy pénztártétel miatt a pénztár egyenlege valamelyik nap végén negatív lesz (visszadátumozott kiadásnál egy későbbi nap is), a modul figyelmeztet. A rögzítést nem tiltja meg. A figyelmeztetés kiegyenlítéskor és egyéb kifizetéskor jelenik meg, a Bank menü oldalain pedig sávként is látszik (ez az átvezetésre is vonatkozik).
+
 ### Devizás szállítói számlák
 
 Devizás szállítói számla tételének forintösszege a devizás tételösszeg és a számla árfolyamának szorzata, nem a forintra váltott egységár szorzata a mennyiséggel. Például 15 × 49,3427 EUR 368,97-es árfolyamon: 740,14 × 368,97 = 273 089,46 Ft, nem 273 089,64 Ft. Így a teljes devizás kifizetés pontosan a forintösszeget adja, és a számla lezárul. A NAV-ból rögzített bejövő számlák a szállító által bejelentett forintösszegeket kapják. Árfolyamuk a bruttó NAV-os összegekből számolódik.

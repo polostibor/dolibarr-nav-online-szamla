@@ -1986,3 +1986,46 @@ function navonlineOssLineCounts($db, $element, $id)
 	$o = $res ? $db->fetch_object($res) : null;
 	return $o ? array((int) $o->n, (int) $o->noss) : array(0, 0);
 }
+
+/**
+ * First day on which a cash account (Bank account of type cash) closes with a negative balance, from a date on.
+ * End-of-day balances from all lines of the account: a back-dated expense that makes a later day negative is found
+ * too. A cash box cannot hold less than nothing - a negative balance means a missing receipt or a wrong date / amount.
+ *
+ * @param DoliDB $db        Database
+ * @param int    $accountId Bank account
+ * @param int    $from      Timestamp: only days from this one (0 = all)
+ * @return array{date:string,balance:float,ref:string}|null Null if never negative or not a cash account
+ */
+function navonlineCashFirstNegative($db, $accountId, $from = 0)
+{
+	$p = $db->prefix();
+	$acc = $db->fetch_object($db->query('SELECT ref, courant FROM '.$p.'bank_account WHERE rowid = '.((int) $accountId)));
+	if (!$acc || (int) $acc->courant !== 2) {	// Account::TYPE_CASH
+		return null;
+	}
+	$res = $db->query('SELECT DATE(dateo) AS d, SUM(amount) AS s FROM '.$p.'bank WHERE fk_account = '.((int) $accountId).' GROUP BY DATE(dateo) ORDER BY d');
+	$fromDay = $from > 0 ? dol_print_date($from, '%Y-%m-%d') : '';
+	$bal = 0.0;
+	while ($res && ($o = $db->fetch_object($res))) {
+		$bal += (float) $o->s;
+		if ($bal < -0.005 && (string) $o->d >= $fromDay) {
+			return array('date' => (string) $o->d, 'balance' => (float) price2num($bal, 'MT'), 'ref' => (string) $acc->ref);
+		}
+	}
+	return null;
+}
+
+/**
+ * Warning text of navonlineCashFirstNegative(), '' if none.
+ *
+ * @param array{date:string,balance:float,ref:string}|null $neg Result
+ * @return string
+ */
+function navonlineCashNegativeText($neg)
+{
+	if (!$neg) {
+		return '';
+	}
+	return 'Figyelem: a pénztár ('.$neg['ref'].') egyenlege negatív: '.price($neg['balance']).' Ft ('.$neg['date'].' végén). Hiányzó bevétel, rossz dátum vagy összeg? Ellenőrizd a pénztármozgásokat.';
+}

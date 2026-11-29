@@ -158,6 +158,11 @@ class InterfaceNavOnline extends DolibarrTriggers
 			case 'LINEBILL_SUPPLIER_CREATE':
 			case 'LINEBILL_SUPPLIER_MODIFY':
 				return $this->supplierLineHufFromForeign($object);
+			case 'PAYMENT_ADD_TO_BANK':	// customer and supplier payments (PaiementFourn extends Paiement)
+				return $this->cashNegativeWarning((int) ($object->fk_account ?? 0), (int) ($object->datepaye ?? 0));
+			case 'PAYMENT_VARIOUS_CREATE':
+			case 'PAYMENT_VARIOUS_MODIFY':
+				return $this->cashNegativeWarning((int) ($object->fk_account ?: ($object->accountid ?? 0)), (int) ($object->datep ?? 0));
 			case 'STOCK_MOVEMENT':
 				return $this->plainStockMovementLabel($object);
 			case 'BILL_SUPPLIER_VALIDATE':
@@ -1679,6 +1684,26 @@ class InterfaceNavOnline extends DolibarrTriggers
 		$this->db->free($resql);
 
 		return $obj ? $obj : null;
+	}
+
+	/**
+	 * Warning (not a refusal) when the cash account closes a day with a negative balance from the date of the movement on.
+	 *
+	 * @param int $accountId Bank account of the movement
+	 * @param int $date      Date of the movement
+	 * @return int 0
+	 */
+	private function cashNegativeWarning($accountId, $date)
+	{
+		if ($accountId <= 0) {
+			return 0;
+		}
+		$text = navonlineCashNegativeText(navonlineCashFirstNegative($this->db, $accountId, $date));
+		if ($text !== '') {
+			setEventMessages($text, null, 'warnings');
+			dol_syslog(__CLASS__.': '.$text, LOG_WARNING);
+		}
+		return 0;
 	}
 
 	/**
