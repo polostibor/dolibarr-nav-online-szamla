@@ -319,7 +319,7 @@ class modNavOnline extends DolibarrModules
 	}
 
 	/**
-	 * Price groups (navonlinePriceGroups()): "Árcsoportok" customer tag with the mutually exclusive Listaár,
+	 * Price groups (navonlinePriceGroups()): "Árcsoportok" customer tag with the mutually exclusive Listaár (B2C),
 	 * Üzleti partner, Viszonteladó, Export subtags (hu / en / de). Created once; the ids are kept in
 	 * NAVONLINE_PRICEGROUP_* (a tag renamed later keeps working, a deleted one is created again).
 	 *
@@ -358,7 +358,7 @@ class modNavOnline extends DolibarrModules
 			}
 			dolibarr_set_const($this->db, 'NAVONLINE_PRICEGROUP_ROOT', (string) $root, 'chaine', 0, 'NavOnline: price group root tag', $conf->entity);
 		}
-		foreach (array('NAVONLINE_PRICEGROUP_LIST' => array('Listaár', 'List price', 'Listenpreis'), 'NAVONLINE_PRICEGROUP_PARTNER' => array('Üzleti partner', 'Business partner', 'Geschäftspartner'),
+		foreach (array('NAVONLINE_PRICEGROUP_LIST' => array('Listaár (B2C)', 'List price (B2C)', 'Listenpreis (B2C)'), 'NAVONLINE_PRICEGROUP_PARTNER' => array('Üzleti partner', 'Business partner', 'Geschäftspartner'),
 			'NAVONLINE_PRICEGROUP_RESELLER' => array('Viszonteladó', 'Reseller', 'Wiederverkäufer'), 'NAVONLINE_PRICEGROUP_EXPORT' => array('Export', 'Export', 'Export')) as $const => $t) {
 			if (!$exists(getDolGlobalInt($const))) {
 				$id = $make($t[0], $t[1], $t[2], $root);

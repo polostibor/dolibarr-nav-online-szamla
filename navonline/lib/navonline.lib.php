@@ -2062,7 +2062,7 @@ function navonlineCustomerRef($db, $productId, $socId)
 
 /**
  * Price groups ("Árcsoportok" customer tags, created by the module init): tag id => price level. Mutually exclusive,
- * kept by the trigger (navonlineSetPriceGroup()): Listaár = 1, Üzleti partner = 2, Viszonteladó = 3, Export = 1 (the
+ * kept by the trigger (navonlineSetPriceGroup()): Listaár (B2C) = 1, Üzleti partner = 2, Viszonteladó = 3, Export = 1 (the
  * export customer gets the fixed EUR price on EUR documents, see navonlineFixedEurPrice()).
  *
  * @return array<int,int> tag id => price level ([] until the tags exist)

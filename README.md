@@ -150,12 +150,12 @@ A vevők árát az *Árcsoportok* vevői címke alcsoportjai adják. A modul akt
 
 | Árcsoport | Árszint | EUR bizonylaton |
 |---|---|---|
-| Listaár | 1 | az árszint ára, átváltva |
+| Listaár (B2C) | 1 | az árszint ára, átváltva |
 | Üzleti partner | 2 | az árszint ára, átváltva |
 | Viszonteladó | 3 | az árszint ára, átváltva |
 | Export | 1 | vevői euróár, ennek hiányában a termék *Export ár (EUR)* értéke |
 
-- Az új vevő a Listaár csoportba kerül. Másik árcsoportba sorolva a régiből kikerül, és az árszintje a csoporté lesz; árcsoport nélkül maradva visszakerül a Listaárba.
+- Az új vevő a Listaár (B2C) csoportba kerül. Másik árcsoportba sorolva a régiből kikerül, és az árszintje a csoporté lesz; árcsoport nélkül maradva visszakerül a Listaár (B2C) csoportba.
 - Az árszintet az árcsoport adja: az árazás mindig a csoport árszintjét használja, és ha a vevő árszintjét máshol (Árszint oldal) átírják, a vevőkártya figyelmeztetéssel visszaállítja.
 - A termékkártya *Export ár (EUR)* mezője a fix nettó euróár: az Export csoportú vevő EUR pénznemű ajánlatán, rendelésén és számláján ez kerül a sorra, a sor forintértéke a bizonylat árfolyamán számolódik. Kézzel beírt eltérő árat nem ír felül.
 - Ha az Export csoportú vevő EUR bizonylatára euróár nélküli termék (nem szolgáltatás) kerül, a modul figyelmeztet: a sorra ilyenkor a Listaár került, átváltva.
@@ -297,12 +297,12 @@ Customer prices come from the subtags of the *Árcsoportok* (price groups) custo
 
 | Price group | Price level | On a EUR document |
 |---|---|---|
-| Listaár (list price) | 1 | the level price, converted |
+| Listaár (B2C) (list price) | 1 | the level price, converted |
 | Üzleti partner (business partner) | 2 | the level price, converted |
 | Viszonteladó (reseller) | 3 | the level price, converted |
 | Export | 1 | the customer EUR price, else the product's *Export ár (EUR)* |
 
-- A new customer goes into Listaár. Put into another price group it leaves the old one and gets the level of the group; left without a price group it goes back to Listaár.
+- A new customer goes into Listaár (B2C). Put into another price group it leaves the old one and gets the level of the group; left without a price group it goes back to Listaár (B2C).
 - The price group sets the price level: pricing always uses the level of the group, and if the customer's level is changed elsewhere (price level page), the customer card sets it back with a warning.
 - The *Export ár (EUR)* field of a product card is the fixed net EUR price: on a EUR proposal, order and invoice of an Export customer this price goes on the line; its HUF value is calculated at the document rate. A different price entered by hand is not overwritten.
 - When a product without EUR price (not a service) goes on a EUR document of an Export customer, the module warns: the line then has the list price, converted.
