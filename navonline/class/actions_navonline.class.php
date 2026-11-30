@@ -236,6 +236,32 @@ class ActionsNavonline
 	}
 
 	/**
+	 * "Export ár (EUR)" (product extrafield export_price_eur, a number field): always two decimals and "EUR", in every
+	 * view (card, list). Context main, so it applies on every page.
+	 *
+	 * @param array<string,mixed> $parameters  key, value, extrafieldsobjectkey, outputlangs
+	 * @param ExtraFields         $object      Extrafields
+	 * @param string              $action      Action
+	 * @param HookManager         $hookmanager Hook manager
+	 * @return int 1 = output replaced (resprints), 0 = standard
+	 */
+	public function showOutputExtraField($parameters, &$object, &$action, $hookmanager)
+	{
+		if (($parameters['key'] ?? '') !== 'export_price_eur' || ($parameters['extrafieldsobjectkey'] ?? '') !== 'product') {
+			return 0;
+		}
+		$value = $parameters['value'] ?? '';
+		if ($value === '' || $value === null) {
+			$this->resprints = '';
+			return 1;
+		}
+		$langs = is_object($parameters['outputlangs'] ?? null) ? $parameters['outputlangs'] : $GLOBALS['langs'];
+		$this->resprints = price((float) $value, 0, $langs, 0, 2, 2).' EUR';
+
+		return 1;
+	}
+
+	/**
 	 * Customer card (comm/card.php, societe/card.php): the price level field follows the price group. Dolibarr changes
 	 * the level on comm/multiprix.php without a trigger, so a level that differs from the group is set back here.
 	 *
