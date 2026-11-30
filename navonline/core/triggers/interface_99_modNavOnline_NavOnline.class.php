@@ -155,6 +155,9 @@ class InterfaceNavOnline extends DolibarrTriggers
 			case 'LINEPROPAL_INSERT':
 			case 'LINEORDER_INSERT':
 				return $this->exactExportEurPrice($action, $object);
+			case 'PRODUCT_CREATE':
+			case 'PRODUCT_MODIFY':
+				return $this->exportLevelHufFromEur($action, $object, $user);
 			case 'LINEBILL_SUPPLIER_CREATE':
 			case 'LINEBILL_SUPPLIER_MODIFY':
 				return $this->supplierLineHufFromForeign($object);
@@ -704,6 +707,64 @@ class InterfaceNavOnline extends DolibarrTriggers
 				}
 			}
 		}
+		return 0;
+	}
+
+	/**
+	 * Fixed export price in EUR: when "Export ár (EUR)" (extrafield export_price_eur) is set on a new product or changed
+	 * on a product (card edit or the extrafield's own edit, both give oldcopy), the HUF price of the export price level
+	 * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4) is recalculated at today's EUR rate. It is used on HUF documents of
+	 * export-level customers; EUR documents take the EUR price itself (getSellPrice hook). Other edits of the product
+	 * leave the level price alone. VAT rate and minimum price of the level are kept.
+	 *
+	 * @param string  $action PRODUCT_CREATE or PRODUCT_MODIFY
+	 * @param Product $object Product
+	 * @param User    $user   User
+	 * @return int 0 (a missing rate is only logged: the product save is never refused)
+	 */
+	private function exportLevelHufFromEur($action, $object, User $user)
+	{
+		if (!getDolGlobalString('PRODUIT_MULTIPRICES') || !is_object($object) || empty($object->id)) {
+			return 0;
+		}
+		$eur = (float) ($object->array_options['options_export_price_eur'] ?? 0);
+		if ($eur <= 0) {
+			return 0;
+		}
+		if ($action === 'PRODUCT_MODIFY') {
+			$old = $object->oldcopy ?? null;
+			if (!is_object($old) || !array_key_exists('options_export_price_eur', $object->array_options)) {
+				return 0;
+			}
+			if (abs((float) ($old->array_options['options_export_price_eur'] ?? 0) - $eur) < 0.000001) {
+				return 0;
+			}
+		}
+		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+		list(, $tx) = MultiCurrency::getIdAndTxFromCode($this->db, 'EUR', dol_now());	// EUR per 1 HUF
+		if ((float) $tx <= 0) {
+			dol_syslog(__METHOD__.' no EUR rate: export level price of product '.$object->id.' not updated', LOG_WARNING);
+			setEventMessages('Nincs EUR-árfolyam: az Export ár (forint) nem frissült', null, 'warnings');
+			return 0;
+		}
+		$level = getDolGlobalInt('NAVONLINE_EXPORT_PRICE_LEVEL', 4);
+		$huf = round($eur / (float) $tx, 2);
+		$p = new Product($this->db);
+		if ($p->fetch((int) $object->id) <= 0) {
+			return 0;
+		}
+		if (abs((float) ($p->multiprices[$level] ?? 0) - $huf) < 0.005 && ($p->multiprices_base_type[$level] ?? 'HT') === 'HT') {
+			return 0;
+		}
+		$vat = $p->multiprices_tva_tx[$level] ?? $p->tva_tx;
+		$min = (float) ($p->multiprices_min[$level] ?? 0);
+		if ($p->updatePrice($huf, 'HT', $user, $vat, $min > $huf ? 0 : $min, $level, 0, 0, 1) < 0) {
+			dol_syslog(__METHOD__.' updatePrice failed for product '.$object->id.': '.$p->error, LOG_ERR);
+			setEventMessages('Az Export ár (forint) frissítése nem sikerült: '.$p->error, $p->errors, 'warnings');
+			return 0;
+		}
+		setEventMessages('Export ár (forint) frissítve: '.price($huf).' Ft ('.price($eur).' EUR, 1 EUR = '.price(1 / (float) $tx, 0, '', 1, 2, 2).' Ft)', null, 'mesgs');
 		return 0;
 	}
 

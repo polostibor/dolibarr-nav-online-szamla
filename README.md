@@ -144,6 +144,13 @@ A termékkártya *Vevői cikkszámok* fülén vevőnként megadható a vevő saj
 - A vevőnek kiállított számlán (sponge_hu) és szállítólevélen (espadon_hu) a tétel alatt szürkén jelenik meg: „Vevői cikkszám: …”, angolul „Customer item no.”, németül „Kundenartikelnummer”.
 - Vevőnként és termékenként egy cikkszám van; újbóli megadás felülírja. Szerkesztéshez termék-létrehozási jog kell.
 
+### Fix euró exportár
+
+A termékkártya *Export ár (EUR)* mezője a fix nettó euróár. Euró pénznemű ajánlaton, rendelésen és számlán a 4. (*Export ár*) árszintű vevőnél ez kerül a sorra; a sor forintértéke a bizonylat árfolyamán számolódik. Kézzel beírt eltérő árat nem ír felül.
+
+- Az euróár megadásakor vagy módosításakor a 4. árszint forintára az aznapi EUR-árfolyamon újraszámolódik (ezt forintos bizonylaton használja). A termék más módosítása nem változtatja.
+- Az árszint a `NAVONLINE_EXPORT_PRICE_LEVEL` állandóval állítható (alapértelmezés: 4).
+
 ### Élesítés előtt
 
 - Előbb a **tesztkörnyezetben** (`https://api-test.onlineszamla.nav.gov.hu/invoiceService/v3`) ellenőrizd a beküldést.
@@ -273,6 +280,13 @@ On the *Vevői cikkszámok* tab of a product card you enter the customer's own i
 
 - On the customer's invoice (sponge_hu) and delivery note (espadon_hu) it is shown in grey under the line: "Vevői cikkszám: …", in English "Customer item no.", in German "Kundenartikelnummer".
 - There is one item number per customer and product; entering it again overwrites it. Editing needs the right to create products.
+
+### Fixed EUR export price
+
+The *Export ár (EUR)* field of a product card is the fixed net EUR price. On a EUR proposal, order and invoice of a customer on price level 4 (*Export ár*) this price goes on the line; its HUF value is calculated at the document rate. A different price entered by hand is not overwritten.
+
+- When the EUR price is entered or changed, the HUF price of price level 4 is recalculated at today's EUR rate (used on HUF documents). Other changes to the product leave it alone.
+- The price level is set with the `NAVONLINE_EXPORT_PRICE_LEVEL` constant (default: 4).
 
 ### Before going live
 
