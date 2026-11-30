@@ -174,9 +174,9 @@ class ActionsNavonline
 	}
 
 	/**
-	 * Fixed export price in EUR: on a EUR proposal / order / invoice of a customer on the export price level
-	 * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4), a product with "Export ár (EUR)" (extrafield
-	 * export_price_eur) gets exactly that EUR net unit price. Dolibarr computes line prices in the main currency and
+	 * Fixed export price in EUR: on a EUR proposal / order / invoice, a product with a fixed EUR price for the customer
+	 * (navonlineFixedEurPrice(): the customer's own EUR price, "Vevői euróárak" tab, else "Export ár (EUR)" for a
+	 * customer on the export price level) gets exactly that EUR net unit price. Dolibarr computes line prices in the main currency and
 	 * converts them with the document rate, so the HUF unit price returned here is EUR price / document rate.
 	 *
 	 * @param array<string,mixed> $parameters  thirdparty_seller, thirdparty_buyer, pqp
@@ -199,13 +199,11 @@ class ActionsNavonline
 			return 0;
 		}
 		$buyer = $parameters['thirdparty_buyer'] ?? null;
-		if (!is_object($buyer) || (int) $buyer->price_level !== getDolGlobalInt('NAVONLINE_EXPORT_PRICE_LEVEL', 4)) {
+		if (!is_object($buyer) || empty($buyer->id)) {
 			return 0;
 		}
-		if (empty($object->array_options) && method_exists($object, 'fetch_optionals')) {
-			$object->fetch_optionals();
-		}
-		$eur = (float) ($object->array_options['options_export_price_eur'] ?? 0);
+		require_once dirname(__DIR__).'/lib/navonline.lib.php';
+		$eur = navonlineFixedEurPrice($this->db, (int) $object->id, (int) $buyer->id, (int) $buyer->price_level);
 		if ($eur <= 0) {
 			return 0;
 		}

@@ -771,7 +771,8 @@ class InterfaceNavOnline extends DolibarrTriggers
 	/**
 	 * Fixed export price in EUR (see ActionsNavonline::getSellPrice): the hook can only return a HUF unit price, so the
 	 * EUR unit price of the new line is EUR price / rate * rate, which may differ by rounding (339.49999). When the line
-	 * is within 0.05 EUR of the product's export_price_eur on a EUR document of an export-level customer, the line is
+	 * is within 0.05 EUR of the fixed EUR price of the product for the customer (navonlineFixedEurPrice()) on a EUR
+	 * document, the line is
 	 * recalculated from the exact EUR unit price. A manually entered, different price is left alone. The document totals
 	 * are recalculated by addline() right after this trigger.
 	 *
@@ -789,15 +790,13 @@ class InterfaceNavOnline extends DolibarrTriggers
 		if (empty($line->id) || $parentId <= 0 || empty($line->fk_product) || (int) ($line->special_code ?? 0) !== 0) {
 			return 0;
 		}
-		$sql = 'SELECT d.multicurrency_code, d.multicurrency_tx, s.price_level FROM '.$this->db->prefix().$parentTable.' d';
+		$sql = 'SELECT d.multicurrency_code, d.multicurrency_tx, d.fk_soc, s.price_level FROM '.$this->db->prefix().$parentTable.' d';
 		$sql .= ' JOIN '.$this->db->prefix().'societe s ON s.rowid = d.fk_soc WHERE d.rowid = '.$parentId;
 		$doc = $this->db->fetch_object($this->db->query($sql));
-		if (!$doc || strtoupper((string) $doc->multicurrency_code) !== 'EUR' || (float) $doc->multicurrency_tx <= 0 || (int) $doc->price_level !== getDolGlobalInt('NAVONLINE_EXPORT_PRICE_LEVEL', 4)) {
+		if (!$doc || strtoupper((string) $doc->multicurrency_code) !== 'EUR' || (float) $doc->multicurrency_tx <= 0) {
 			return 0;
 		}
-		$res = $this->db->query('SELECT export_price_eur FROM '.$this->db->prefix().'product_extrafields WHERE fk_object = '.((int) $line->fk_product));
-		$o = $res ? $this->db->fetch_object($res) : null;
-		$eur = $o ? (float) $o->export_price_eur : 0;
+		$eur = navonlineFixedEurPrice($this->db, (int) $line->fk_product, (int) $doc->fk_soc, (int) $doc->price_level);
 		$cur = (float) $line->multicurrency_subprice;
 		if ($eur <= 0 || abs($cur - $eur) >= 0.05 || abs($cur - $eur) < 0.000001) {
 			return 0;

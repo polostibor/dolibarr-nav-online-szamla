@@ -2059,3 +2059,40 @@ function navonlineCustomerRef($db, $productId, $socId)
 
 	return $cache[$socId][$productId] ?? '';
 }
+
+/**
+ * Fixed net EUR unit price of a product for a customer, 0 when none: the customer's own EUR price
+ * (llx_navonline_custprice, "Vevői euróárak" tab of the product card) whatever its price level, else the general
+ * "Export ár (EUR)" (product extrafield export_price_eur) for a customer on the export price level
+ * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4). Only used on EUR documents (getSellPrice hook, line insert trigger).
+ *
+ * @param DoliDB $db         Database
+ * @param int    $productId  Product id
+ * @param int    $socId      Customer (third party) id
+ * @param int    $priceLevel Price level of the customer
+ * @return float
+ */
+function navonlineFixedEurPrice($db, $productId, $socId, $priceLevel)
+{
+	global $conf;
+
+	$productId = (int) $productId;
+	$socId = (int) $socId;
+	if ($productId <= 0) {
+		return 0.0;
+	}
+	if ($socId > 0) {
+		$res = $db->query('SELECT price_eur FROM '.$db->prefix().'navonline_custprice WHERE fk_product = '.$productId.' AND fk_soc = '.$socId.' AND entity = '.((int) $conf->entity));
+		$o = $res ? $db->fetch_object($res) : null;
+		if ($o && (float) $o->price_eur > 0) {
+			return (float) $o->price_eur;
+		}
+	}
+	if ((int) $priceLevel !== getDolGlobalInt('NAVONLINE_EXPORT_PRICE_LEVEL', 4)) {
+		return 0.0;
+	}
+	$res = $db->query('SELECT export_price_eur FROM '.$db->prefix().'product_extrafields WHERE fk_object = '.$productId);
+	$o = $res ? $db->fetch_object($res) : null;
+
+	return $o ? max(0.0, (float) $o->export_price_eur) : 0.0;
+}

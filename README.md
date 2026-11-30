@@ -150,6 +150,7 @@ A termékkártya *Export ár (EUR)* mezője a fix nettó euróár. Euró pénzne
 
 - Az euróár megadásakor vagy módosításakor a 4. árszint forintára az aznapi EUR-árfolyamon újraszámolódik (ezt forintos bizonylaton használja). A termék más módosítása nem változtatja.
 - Az árszint a `NAVONLINE_EXPORT_PRICE_LEVEL` állandóval állítható (alapértelmezés: 4).
+- Vevőnként eltérő euróár: a termékkártya *Vevői euróárak* fülén vevőnként megadható egy fix nettó euróár (megjegyzéssel, pl. mennyiség vagy ajánlat). A vevő EUR pénznemű bizonylatán ez kerül a sorra az általános Export ár (EUR) helyett, árszinttől függetlenül; forintos bizonylaton nem érvényes.
 
 ### Élesítés előtt
 
@@ -287,6 +288,7 @@ The *Export ár (EUR)* field of a product card is the fixed net EUR price. On a 
 
 - When the EUR price is entered or changed, the HUF price of price level 4 is recalculated at today's EUR rate (used on HUF documents). Other changes to the product leave it alone.
 - The price level is set with the `NAVONLINE_EXPORT_PRICE_LEVEL` constant (default: 4).
+- Customer-specific EUR price: on the *Vevői euróárak* tab of a product card you enter a fixed net EUR price per customer (with a note, e.g. quantity or quote). On the customer's EUR documents it goes on the line instead of the general Export ár (EUR), whatever the price level; it does not apply to HUF documents.
 
 ### Before going live
 

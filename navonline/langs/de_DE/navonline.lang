@@ -205,3 +205,5 @@ NavOnlineX01Title = Adóhatósági ellenőrzési adatszolgáltatás (Datenexport
 # Vevői cikkszám (product card tab, invoice / delivery note lines)
 NavOnlineCustomerRefTab = Kundenartikelnummern
 NavOnlineCustomerRef = Kundenartikelnummer
+NavOnlineCustomerEurPriceTab = Kunden-Europreise
+NavOnlineCustomerEurPrice = Kunden-Europreis
