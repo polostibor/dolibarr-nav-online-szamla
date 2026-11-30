@@ -161,6 +161,14 @@ A vevők árát az *Árcsoportok* vevői címke alcsoportjai adják. A modul akt
 - Ha az Export csoportú vevő EUR bizonylatára euróár nélküli termék (nem szolgáltatás) kerül, a modul figyelmeztet: a sorra ilyenkor a Listaár került, átváltva.
 - Vevőnként eltérő euróár: a termékkártya *Vevői euróárak* fülén vevőnként megadható egy fix nettó euróár (megjegyzéssel, pl. mennyiség vagy ajánlat). A vevő EUR pénznemű bizonylatán ez kerül a sorra, árcsoporttól függetlenül; forintos bizonylaton nem érvényes.
 
+### Raklapkedvezmény
+
+A termékkártya *db/raklap* és *Raklapkedvezmény (%)* mezőjével megadható egy kedvezmény a teljes raklapnyi mennyiségtől. Ha egy ajánlat, rendelés vagy számla sorában a mennyiség eléri a db/raklap értéket, és a soron nincs kedvezmény, a modul beírja a raklapkedvezményt (minden árcsoportban).
+
+- Kézzel megadott kedvezményt (és a vevő alapértelmezett kedvezményét) nem írja felül.
+- Ha a sor mennyisége később egy raklap alá csökken, a raklapkedvezménnyel egyező kedvezményt leveszi.
+- Fix euróárra (Export ár (EUR), vevői euróár) nem vonatkozik.
+
 ### Élesítés előtt
 
 - Előbb a **tesztkörnyezetben** (`https://api-test.onlineszamla.nav.gov.hu/invoiceService/v3`) ellenőrizd a beküldést.
@@ -307,6 +315,14 @@ Customer prices come from the subtags of the *Árcsoportok* (price groups) custo
 - The *Export ár (EUR)* field of a product card is the fixed net EUR price: on a EUR proposal, order and invoice of an Export customer this price goes on the line; its HUF value is calculated at the document rate. A different price entered by hand is not overwritten.
 - When a product without EUR price (not a service) goes on a EUR document of an Export customer, the module warns: the line then has the list price, converted.
 - Customer-specific EUR price: on the *Vevői euróárak* tab of a product card you enter a fixed net EUR price per customer (with a note, e.g. quantity or quote). On the customer's EUR documents it goes on the line, whatever the price group; it does not apply to HUF documents.
+
+### Pallet discount
+
+The *db/raklap* (units per pallet) and *Raklapkedvezmény (%)* (pallet discount) fields of a product card set a discount from a full pallet. When the quantity of a proposal, order or invoice line reaches the units per pallet and the line has no discount, the module enters the pallet discount (in every price group).
+
+- A discount entered by hand (and the customer's default discount) is not overwritten.
+- When the line quantity later drops below a pallet, a discount equal to the pallet discount is removed.
+- It does not apply to a fixed EUR price (Export ár (EUR), customer EUR price).
 
 ### Before going live
 

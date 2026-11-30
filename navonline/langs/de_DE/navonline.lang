@@ -207,3 +207,7 @@ NavOnlineCustomerRefTab = Kundenartikelnummern
 NavOnlineCustomerRef = Kundenartikelnummer
 NavOnlineCustomerEurPriceTab = Kunden-Europreise
 NavOnlineCustomerEurPrice = Kunden-Europreis
+NavOnlineExtraPalletQty = Stück/Palette
+NavOnlineExtraPalletQtyHelp = Menge einer Palette (Stück). Eine Angebots-, Auftrags- oder Rechnungszeile ab dieser Menge erhält den Palettenrabatt.
+NavOnlineExtraPalletDisc = Palettenrabatt (%)
+NavOnlineExtraPalletDiscHelp = Rabatt ab einer vollen Palette (Stück/Palette). Ein manuell eingegebener Rabatt und ein fester EUR-Preis bleiben unverändert.

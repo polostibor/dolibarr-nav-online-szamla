@@ -311,6 +311,9 @@ class modNavOnline extends DolibarrModules
 		$extrafields->addExtraField('navonline_nonvat', 'NavOnlineExtraNonVat', 'boolean', 100, '', 'societe', 0, 0, '', '', 1, '', '1', 'NavOnlineExtraNonVatHelp', '', '0', 'navonline@navonline', 'isModEnabled("navonline")');
 		$extrafields->addExtraField('navonline_pallet_kg', 'NavOnlineExtraPalletKg', 'double', 101, '24,4', 'expedition', 0, 0, '', '', 1, '', '1', 'Üresen: '.getDolGlobalString('NAVONLINE_PALLET_WEIGHT_KG', '25').' kg (NAVONLINE_PALLET_WEIGHT_KG)', '', '0', 'navonline@navonline', 'isModEnabled("navonline")');
 
+		// Product: pallet quantity and pallet discount (raklapkedvezmény, see the trigger's palletDiscount())
+		$extrafields->addExtraField('navonline_pallet_qty', 'NavOnlineExtraPalletQty', 'int', 110, '10', 'product', 0, 0, '', '', 1, '', '1', 'NavOnlineExtraPalletQtyHelp', '', '0', 'navonline@navonline', 'isModEnabled("navonline")');
+		$extrafields->addExtraField('navonline_pallet_disc', 'NavOnlineExtraPalletDisc', 'double', 111, '5,2', 'product', 0, 0, '', '', 1, '', '1', 'NavOnlineExtraPalletDiscHelp', '', '0', 'navonline@navonline', 'isModEnabled("navonline")');
 		$this->createPriceGroups();
 
 		$sql = array();

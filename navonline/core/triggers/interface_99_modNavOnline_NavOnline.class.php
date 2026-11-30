@@ -152,12 +152,18 @@ class InterfaceNavOnline extends DolibarrTriggers
 				return $this->billWithdraw($action, $object, $conf);
 			case 'LINEBILL_INSERT':
 				$this->exactExportEurPrice($action, $object);
+				$this->palletDiscount($action, $object);
 				$this->depositVatCode($object);
 				$this->depositDeductionLineAtInvoiceRate($object);
 				return $this->discountLinesLast($object);
 			case 'LINEPROPAL_INSERT':
 			case 'LINEORDER_INSERT':
-				return $this->exactExportEurPrice($action, $object);
+				$this->exactExportEurPrice($action, $object);
+				return $this->palletDiscount($action, $object);
+			case 'LINEBILL_MODIFY':
+			case 'LINEPROPAL_MODIFY':
+			case 'LINEORDER_MODIFY':
+				return $this->palletDiscount($action, $object);
 			case 'CATEGORY_MODIFY':
 				return $this->priceGroup($action, $object);
 			case 'LINEBILL_SUPPLIER_CREATE':
@@ -753,6 +759,84 @@ class InterfaceNavOnline extends DolibarrTriggers
 		if (!$current && $list > 0) {
 			navonlineSetPriceGroup($this->db, (int) $object->id, $list);
 		}
+		return 0;
+	}
+
+	/**
+	 * Pallet discount (raklapkedvezmény): a product with "db/raklap" (extrafield navonline_pallet_qty) and
+	 * "Raklapkedvezmény (%)" (navonline_pallet_disc) gets that discount on a proposal / order / invoice line whose quantity
+	 * reaches a full pallet. Only on a line without discount (a discount entered by hand, or the customer's default
+	 * discount, is left alone); on a modified line whose quantity fell below a pallet, a discount equal to the pallet
+	 * discount is removed again. Not for a line with a fixed EUR price (Export ár / vevői euróár). The document totals
+	 * are recalculated by addline() / updateline() right after this trigger.
+	 *
+	 * @param string           $action Trigger code
+	 * @param CommonObjectLine $line   Line
+	 * @return int 0
+	 */
+	private function palletDiscount($action, $line)
+	{
+		global $mysoc;
+
+		$map = array('LINEBILL' => array('facture', 'facturedet', 'fk_facture'), 'LINEPROPAL' => array('propal', 'propaldet', 'fk_propal'), 'LINEORDER' => array('commande', 'commandedet', 'fk_commande'));
+		$key = substr($action, 0, strrpos($action, '_'));
+		if (!isset($map[$key]) || empty($line->id) || empty($line->fk_product) || (int) ($line->special_code ?? 0) !== 0 || (int) $line->product_type !== 0) {
+			return 0;
+		}
+		list($parentTable, $lineTable, $fkField) = $map[$key];
+		$parentId = (int) ($line->$fkField ?? 0);
+		if ($parentId <= 0) {
+			$o = $this->db->fetch_object($this->db->query('SELECT '.$fkField.' AS p FROM '.$this->db->prefix().$lineTable.' WHERE rowid = '.((int) $line->id)));
+			$parentId = $o ? (int) $o->p : 0;
+		}
+		$res = $this->db->query('SELECT navonline_pallet_qty AS q, navonline_pallet_disc AS d FROM '.$this->db->prefix().'product_extrafields WHERE fk_object = '.((int) $line->fk_product));
+		$pe = $res ? $this->db->fetch_object($res) : null;
+		$palletQty = $pe ? (float) $pe->q : 0;
+		$disc = $pe ? (float) $pe->d : 0;
+		if ($parentId <= 0 || $palletQty <= 0 || $disc <= 0) {
+			return 0;
+		}
+		$doc = $this->db->fetch_object($this->db->query('SELECT multicurrency_code, multicurrency_tx, fk_soc FROM '.$this->db->prefix().$parentTable.' WHERE rowid = '.$parentId));
+		if (!$doc) {
+			return 0;
+		}
+		$tx = (float) $doc->multicurrency_tx > 0 ? (float) $doc->multicurrency_tx : 1.0;
+		if (strtoupper((string) $doc->multicurrency_code) === 'EUR' && navonlineFixedEurPrice($this->db, (int) $line->fk_product, (int) $doc->fk_soc) > 0) {
+			return 0;	// fixed EUR price: no pallet discount
+		}
+		$qty = (float) $line->qty;
+		$cur = (float) $line->remise_percent;
+		$fmt = function ($v) {
+			return str_replace('.', ',', rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.'));
+		};
+		if ($qty >= $palletQty && $cur == 0) {
+			$new = $disc;
+			$msg = 'Raklapkedvezmény: '.$fmt($disc).'% ('.$fmt($qty).' db, raklap: '.$fmt($palletQty).' db)';
+		} elseif ($qty < $palletQty && abs($cur - $disc) < 0.0001 && strpos($action, '_MODIFY') !== false) {
+			$new = 0.0;
+			$msg = 'Raklapkedvezmény levéve: '.$fmt($qty).' db kevesebb egy raklapnál ('.$fmt($palletQty).' db)';
+		} else {
+			return 0;
+		}
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
+		$vat = (float) preg_replace('/\s*\(.*\)/', '', (string) $line->tva_tx);
+		$t = calcul_price_total($qty, (float) $line->subprice, $new, $vat, $line->localtax1_tx, $line->localtax2_tx, 0, 'HT', (int) $line->info_bits, (int) $line->product_type, $mysoc, array(), isset($line->situation_percent) ? (float) $line->situation_percent : 100, $tx, (float) $line->multicurrency_subprice);
+		$sql = 'UPDATE '.$this->db->prefix().$lineTable.' SET remise_percent = '.price2num($new).', total_ht = '.price2num($t[0]).', total_tva = '.price2num($t[1]);
+		$sql .= ', total_localtax1 = '.price2num($t[9]).', total_localtax2 = '.price2num($t[10]).', total_ttc = '.price2num($t[2]);
+		$sql .= ', multicurrency_total_ht = '.price2num($t[16]).', multicurrency_total_tva = '.price2num($t[17]).', multicurrency_total_ttc = '.price2num($t[18]);
+		$sql .= ' WHERE rowid = '.((int) $line->id);
+		if ($this->db->query($sql)) {
+			$line->remise_percent = $new;
+			$line->total_ht = $t[0];
+			$line->total_tva = $t[1];
+			$line->total_ttc = $t[2];
+			$line->multicurrency_total_ht = $t[16];
+			$line->multicurrency_total_tva = $t[17];
+			$line->multicurrency_total_ttc = $t[18];
+			setEventMessages($msg, null, 'mesgs');
+		}
+
 		return 0;
 	}
 
