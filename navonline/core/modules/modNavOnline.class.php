@@ -71,7 +71,7 @@ class modNavOnline extends DolibarrModules
 			'theme' => 0,
 			'css' => array(),
 			'js' => array(),
-			'hooks' => array('main', 'thirdpartycard', 'invoicecard', 'propalcard', 'ordercard', 'invoicesuppliercard', 'paymentdao', 'pdfgeneration', 'inventorycard'),	// class/actions_navonline.class.php: hides partner card fields (NAVONLINE_HIDE_THIRDPARTY_FIELDS); main: hides recurring invoices (NAVONLINE_HIDE_RECURRING_INVOICES); pdfgeneration: dates with dots in the PDFs
+			'hooks' => array('main', 'thirdpartycard', 'thirdpartycomm', 'invoicecard', 'propalcard', 'ordercard', 'invoicesuppliercard', 'paymentdao', 'pdfgeneration', 'inventorycard'),	// class/actions_navonline.class.php: hides partner card fields (NAVONLINE_HIDE_THIRDPARTY_FIELDS); main: hides recurring invoices (NAVONLINE_HIDE_RECURRING_INVOICES); pdfgeneration: dates with dots in the PDFs
 			'moduleforexternal' => 0,
 			'websitetemplates' => 0,
 			'captcha' => 0,
@@ -311,9 +311,62 @@ class modNavOnline extends DolibarrModules
 		$extrafields->addExtraField('navonline_nonvat', 'NavOnlineExtraNonVat', 'boolean', 100, '', 'societe', 0, 0, '', '', 1, '', '1', 'NavOnlineExtraNonVatHelp', '', '0', 'navonline@navonline', 'isModEnabled("navonline")');
 		$extrafields->addExtraField('navonline_pallet_kg', 'NavOnlineExtraPalletKg', 'double', 101, '24,4', 'expedition', 0, 0, '', '', 1, '', '1', 'Üresen: '.getDolGlobalString('NAVONLINE_PALLET_WEIGHT_KG', '25').' kg (NAVONLINE_PALLET_WEIGHT_KG)', '', '0', 'navonline@navonline', 'isModEnabled("navonline")');
 
+		$this->createPriceGroups();
+
 		$sql = array();
 
 		return $this->_init($sql, $options);
+	}
+
+	/**
+	 * Price groups (navonlinePriceGroups()): "Árcsoportok" customer tag with the mutually exclusive Listaár,
+	 * Üzleti partner, Viszonteladó, Export subtags (hu / en / de). Created once; the ids are kept in
+	 * NAVONLINE_PRICEGROUP_* (a tag renamed later keeps working, a deleted one is created again).
+	 *
+	 * @return void
+	 */
+	private function createPriceGroups()
+	{
+		global $conf, $user;
+
+		require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+		$exists = function ($id) {
+			$res = $this->db->query('SELECT rowid FROM '.$this->db->prefix().'categorie WHERE type = 2 AND rowid = '.((int) $id));
+			return $id > 0 && $res && $this->db->num_rows($res) > 0;
+		};
+		$make = function ($hu, $en, $de, $parent) {
+			global $user;
+			$c = new Categorie($this->db);
+			$c->label = $hu;
+			$c->type = 'customer';
+			$c->visible = 1;
+			$c->fk_parent = $parent;
+			if ($c->create($user) <= 0) {
+				dol_syslog('NavOnline price group '.$hu.': '.$c->error, LOG_ERR);
+				return 0;
+			}
+			$c->multilangs = array('hu_HU' => array('label' => $hu, 'description' => ''), 'en_US' => array('label' => $en, 'description' => ''), 'de_DE' => array('label' => $de, 'description' => ''));
+			$c->setMultiLangs($user);
+			return (int) $c->id;
+		};
+		$root = getDolGlobalInt('NAVONLINE_PRICEGROUP_ROOT');
+		if (!$exists($root)) {
+			$root = $make('Árcsoportok', 'Price groups', 'Preisgruppen', 0);
+			if ($root <= 0) {
+				return;
+			}
+			dolibarr_set_const($this->db, 'NAVONLINE_PRICEGROUP_ROOT', (string) $root, 'chaine', 0, 'NavOnline: price group root tag', $conf->entity);
+		}
+		foreach (array('NAVONLINE_PRICEGROUP_LIST' => array('Listaár', 'List price', 'Listenpreis'), 'NAVONLINE_PRICEGROUP_PARTNER' => array('Üzleti partner', 'Business partner', 'Geschäftspartner'),
+			'NAVONLINE_PRICEGROUP_RESELLER' => array('Viszonteladó', 'Reseller', 'Wiederverkäufer'), 'NAVONLINE_PRICEGROUP_EXPORT' => array('Export', 'Export', 'Export')) as $const => $t) {
+			if (!$exists(getDolGlobalInt($const))) {
+				$id = $make($t[0], $t[1], $t[2], $root);
+				if ($id > 0) {
+					dolibarr_set_const($this->db, $const, (string) $id, 'chaine', 0, 'NavOnline: price group tag', $conf->entity);
+				}
+			}
+		}
 	}
 
 	/**

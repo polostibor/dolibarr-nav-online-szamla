@@ -176,7 +176,7 @@ class ActionsNavonline
 	/**
 	 * Fixed export price in EUR: on a EUR proposal / order / invoice, a product with a fixed EUR price for the customer
 	 * (navonlineFixedEurPrice(): the customer's own EUR price, "Vevői euróárak" tab, else "Export ár (EUR)" for a
-	 * customer on the export price level) gets exactly that EUR net unit price. Dolibarr computes line prices in the main currency and
+	 * customer in the Export price group) gets exactly that EUR net unit price. Dolibarr computes line prices in the main currency and
 	 * converts them with the document rate, so the HUF unit price returned here is EUR price / document rate.
 	 *
 	 * @param array<string,mixed> $parameters  thirdparty_seller, thirdparty_buyer, pqp
@@ -190,38 +190,77 @@ class ActionsNavonline
 		if (self::$inSellPrice || !is_object($object) || empty($object->id)) {
 			return 0;
 		}
-		$doc = $GLOBALS['object'] ?? null;	// the document being edited (card.php global)
-		if (!is_object($doc) || !in_array($doc->element ?? '', array('facture', 'propal', 'commande'), true)) {
-			return 0;
-		}
-		$tx = (float) ($doc->multicurrency_tx ?? 0);
-		if (strtoupper((string) ($doc->multicurrency_code ?? '')) !== 'EUR' || $tx <= 0) {
-			return 0;
-		}
 		$buyer = $parameters['thirdparty_buyer'] ?? null;
 		if (!is_object($buyer) || empty($buyer->id)) {
 			return 0;
 		}
 		require_once dirname(__DIR__).'/lib/navonline.lib.php';
-		$eur = navonlineFixedEurPrice($this->db, (int) $object->id, (int) $buyer->id, (int) $buyer->price_level);
-		if ($eur <= 0) {
+		// Price group: its level counts, even if the price level field of the third party was changed elsewhere
+		// (comm/multiprix.php raises no trigger; the customer card corrects the field, see priceGroupLevelCheck())
+		$groups = navonlinePriceGroups();
+		$group = navonlinePriceGroupOf($this->db, (int) $buyer->id);
+		$level = $group ? $groups[$group] : (int) $buyer->price_level;
+		$eur = 0.0;
+		$tx = 0.0;
+		$doc = $GLOBALS['object'] ?? null;	// the document being edited (card.php global)
+		if (is_object($doc) && in_array($doc->element ?? '', array('facture', 'propal', 'commande'), true)
+			&& strtoupper((string) ($doc->multicurrency_code ?? '')) === 'EUR' && (float) ($doc->multicurrency_tx ?? 0) > 0) {
+			$tx = (float) $doc->multicurrency_tx;
+			$eur = navonlineFixedEurPrice($this->db, (int) $object->id, (int) $buyer->id);
+		}
+		if ($eur <= 0 && $level === (int) $buyer->price_level) {
 			return 0;
 		}
 
+		$calcBuyer = $buyer;
+		if ($level !== (int) $buyer->price_level) {
+			$calcBuyer = clone $buyer;
+			$calcBuyer->price_level = $level;
+		}
 		self::$inSellPrice = true;
 		try {
-			$res = $object->getSellPrice($parameters['thirdparty_seller'], $buyer, $parameters['pqp'] ?? 0);
+			$res = $object->getSellPrice($parameters['thirdparty_seller'], $calcBuyer, $parameters['pqp'] ?? 0);
 		} finally {
 			self::$inSellPrice = false;
 		}
-		$vat = (float) preg_replace('/\s*\(.*\)/', '', (string) ($res['tva_tx'] ?? $object->tva_tx));
-		$res['pu_ht'] = $eur / $tx;
-		$res['pu_ttc'] = $res['pu_ht'] * (1 + $vat / 100);
-		$res['price_base_type'] = 'HT';
+		if ($eur > 0) {
+			$vat = (float) preg_replace('/\s*\(.*\)/', '', (string) ($res['tva_tx'] ?? $object->tva_tx));
+			$res['pu_ht'] = $eur / $tx;
+			$res['pu_ttc'] = $res['pu_ht'] * (1 + $vat / 100);
+			$res['price_base_type'] = 'HT';
+		}
 		// HookManager builds resArray from ->results (and resets it after the call): never write resArray directly
 		$this->results = $res;
 
 		return 1;
+	}
+
+	/**
+	 * Customer card (comm/card.php, societe/card.php): the price level field follows the price group. Dolibarr changes
+	 * the level on comm/multiprix.php without a trigger, so a level that differs from the group is set back here.
+	 *
+	 * @param array<string,mixed> $parameters Hook parameters
+	 * @param CommonObject        $object     Third party
+	 * @return void
+	 */
+	private function priceGroupLevelCheck($parameters, $object)
+	{
+		$contexts = explode(':', (string) ($parameters['context'] ?? ''));
+		if (!array_intersect(array('thirdpartycomm', 'thirdpartycard'), $contexts) || !is_object($object) || ($object->element ?? '') !== 'societe' || empty($object->id)) {
+			return;
+		}
+		require_once dirname(__DIR__).'/lib/navonline.lib.php';
+		$groups = navonlinePriceGroups();
+		$group = navonlinePriceGroupOf($this->db, (int) $object->id);
+		if (!$group || (int) $groups[$group] === (int) $object->price_level) {
+			return;
+		}
+		if (navonlineSetPriceGroup($this->db, (int) $object->id, $group)) {
+			$object->price_level = $groups[$group];
+			$res = $this->db->query('SELECT label FROM '.$this->db->prefix().'categorie WHERE rowid = '.((int) $group));
+			$o = $res ? $this->db->fetch_object($res) : null;
+			setEventMessages('Az árszintet az árcsoport adja ('.($o ? $o->label : $group).'): visszaállítva a '.$groups[$group].'. szintre. Más árszinthez tedd a vevőt másik árcsoportba (Címkék).', null, 'warnings');
+		}
 	}
 
 	/**
@@ -597,6 +636,7 @@ JS;
 	{
 		global $user;
 		$this->dijbekeroReminder($parameters, $object, $action);
+		$this->priceGroupLevelCheck($parameters, $object);
 		if ($action !== 'confirm_navvisszaru' || GETPOST('confirm', 'alpha') !== 'yes' || !$this->navReturnApplies($parameters, $object)) {
 			return 0;
 		}

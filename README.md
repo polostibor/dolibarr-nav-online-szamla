@@ -139,18 +139,27 @@ Devizás szállítói számla tételének forintösszege a devizás tételössze
 
 ### Vevői cikkszámok
 
-A termékkártya *Vevői cikkszámok* fülén vevőnként megadható a vevő saját cikkszáma a termékhez. Ár nem tartozik hozzá: az ár továbbra is az árszintből (exportvevőnél az EUR-exportárból) jön.
+A termékkártya *Vevői cikkszámok* fülén vevőnként megadható a vevő saját cikkszáma a termékhez. Ár nem tartozik hozzá: az ár továbbra is az árcsoportból (exportvevőnél az EUR-exportárból) jön.
 
 - A vevőnek kiállított számlán (sponge_hu) és szállítólevélen (espadon_hu) a tétel alatt szürkén jelenik meg: „Vevői cikkszám: …”, angolul „Customer item no.”, németül „Kundenartikelnummer”.
 - Vevőnként és termékenként egy cikkszám van; újbóli megadás felülírja. Szerkesztéshez termék-létrehozási jog kell.
 
-### Fix euró exportár
+### Árcsoportok és fix euró exportár
 
-A termékkártya *Export ár (EUR)* mezője a fix nettó euróár. Euró pénznemű ajánlaton, rendelésen és számlán a 4. (*Export ár*) árszintű vevőnél ez kerül a sorra; a sor forintértéke a bizonylat árfolyamán számolódik. Kézzel beírt eltérő árat nem ír felül.
+A vevők árát az *Árcsoportok* vevői címke alcsoportjai adják. A modul aktiválásakor jönnek létre (magyar / angol / német névvel), az azonosítójuk a `NAVONLINE_PRICEGROUP_*` állandókban van. Egy vevő pontosan egy árcsoportban van:
 
-- Az euróár megadásakor vagy módosításakor a 4. árszint forintára az aznapi EUR-árfolyamon újraszámolódik (ezt forintos bizonylaton használja). A termék más módosítása nem változtatja.
-- Az árszint a `NAVONLINE_EXPORT_PRICE_LEVEL` állandóval állítható (alapértelmezés: 4).
-- Vevőnként eltérő euróár: a termékkártya *Vevői euróárak* fülén vevőnként megadható egy fix nettó euróár (megjegyzéssel, pl. mennyiség vagy ajánlat). A vevő EUR pénznemű bizonylatán ez kerül a sorra az általános Export ár (EUR) helyett, árszinttől függetlenül; forintos bizonylaton nem érvényes.
+| Árcsoport | Árszint | EUR bizonylaton |
+|---|---|---|
+| Listaár | 1 | az árszint ára, átváltva |
+| Üzleti partner | 2 | az árszint ára, átváltva |
+| Viszonteladó | 3 | az árszint ára, átváltva |
+| Export | 1 | vevői euróár, ennek hiányában a termék *Export ár (EUR)* értéke |
+
+- Az új vevő a Listaár csoportba kerül. Másik árcsoportba sorolva a régiből kikerül, és az árszintje a csoporté lesz; árcsoport nélkül maradva visszakerül a Listaárba.
+- Az árszintet az árcsoport adja: az árazás mindig a csoport árszintjét használja, és ha a vevő árszintjét máshol (Árszint oldal) átírják, a vevőkártya figyelmeztetéssel visszaállítja.
+- A termékkártya *Export ár (EUR)* mezője a fix nettó euróár: az Export csoportú vevő EUR pénznemű ajánlatán, rendelésén és számláján ez kerül a sorra, a sor forintértéke a bizonylat árfolyamán számolódik. Kézzel beírt eltérő árat nem ír felül.
+- Ha az Export csoportú vevő EUR bizonylatára euróár nélküli termék (nem szolgáltatás) kerül, a modul figyelmeztet: a sorra ilyenkor a Listaár került, átváltva.
+- Vevőnként eltérő euróár: a termékkártya *Vevői euróárak* fülén vevőnként megadható egy fix nettó euróár (megjegyzéssel, pl. mennyiség vagy ajánlat). A vevő EUR pénznemű bizonylatán ez kerül a sorra, árcsoporttól függetlenül; forintos bizonylaton nem érvényes.
 
 ### Élesítés előtt
 
@@ -277,18 +286,27 @@ When you create or edit a partner, after you enter a Hungarian tax number the mo
 
 ### Customer item numbers
 
-On the *Vevői cikkszámok* tab of a product card you enter the customer's own item number for the product, per customer. It has no price: the price still comes from the price level (for an export customer, from the EUR export price).
+On the *Vevői cikkszámok* tab of a product card you enter the customer's own item number for the product, per customer. It has no price: the price still comes from the price group (for an export customer, from the EUR export price).
 
 - On the customer's invoice (sponge_hu) and delivery note (espadon_hu) it is shown in grey under the line: "Vevői cikkszám: …", in English "Customer item no.", in German "Kundenartikelnummer".
 - There is one item number per customer and product; entering it again overwrites it. Editing needs the right to create products.
 
-### Fixed EUR export price
+### Price groups and fixed EUR export price
 
-The *Export ár (EUR)* field of a product card is the fixed net EUR price. On a EUR proposal, order and invoice of a customer on price level 4 (*Export ár*) this price goes on the line; its HUF value is calculated at the document rate. A different price entered by hand is not overwritten.
+Customer prices come from the subtags of the *Árcsoportok* (price groups) customer tag. They are created when the module is activated (Hungarian / English / German names); their ids are in the `NAVONLINE_PRICEGROUP_*` constants. A customer is in exactly one price group:
 
-- When the EUR price is entered or changed, the HUF price of price level 4 is recalculated at today's EUR rate (used on HUF documents). Other changes to the product leave it alone.
-- The price level is set with the `NAVONLINE_EXPORT_PRICE_LEVEL` constant (default: 4).
-- Customer-specific EUR price: on the *Vevői euróárak* tab of a product card you enter a fixed net EUR price per customer (with a note, e.g. quantity or quote). On the customer's EUR documents it goes on the line instead of the general Export ár (EUR), whatever the price level; it does not apply to HUF documents.
+| Price group | Price level | On a EUR document |
+|---|---|---|
+| Listaár (list price) | 1 | the level price, converted |
+| Üzleti partner (business partner) | 2 | the level price, converted |
+| Viszonteladó (reseller) | 3 | the level price, converted |
+| Export | 1 | the customer EUR price, else the product's *Export ár (EUR)* |
+
+- A new customer goes into Listaár. Put into another price group it leaves the old one and gets the level of the group; left without a price group it goes back to Listaár.
+- The price group sets the price level: pricing always uses the level of the group, and if the customer's level is changed elsewhere (price level page), the customer card sets it back with a warning.
+- The *Export ár (EUR)* field of a product card is the fixed net EUR price: on a EUR proposal, order and invoice of an Export customer this price goes on the line; its HUF value is calculated at the document rate. A different price entered by hand is not overwritten.
+- When a product without EUR price (not a service) goes on a EUR document of an Export customer, the module warns: the line then has the list price, converted.
+- Customer-specific EUR price: on the *Vevői euróárak* tab of a product card you enter a fixed net EUR price per customer (with a note, e.g. quantity or quote). On the customer's EUR documents it goes on the line, whatever the price group; it does not apply to HUF documents.
 
 ### Before going live
 

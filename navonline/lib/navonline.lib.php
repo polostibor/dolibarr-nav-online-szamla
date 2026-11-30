@@ -2061,34 +2061,114 @@ function navonlineCustomerRef($db, $productId, $socId)
 }
 
 /**
- * Fixed net EUR unit price of a product for a customer, 0 when none: the customer's own EUR price
- * (llx_navonline_custprice, "Vevői euróárak" tab of the product card) whatever its price level, else the general
- * "Export ár (EUR)" (product extrafield export_price_eur) for a customer on the export price level
- * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4). Only used on EUR documents (getSellPrice hook, line insert trigger).
+ * Price groups ("Árcsoportok" customer tags, created by the module init): tag id => price level. Mutually exclusive,
+ * kept by the trigger (navonlineSetPriceGroup()): Listaár = 1, Üzleti partner = 2, Viszonteladó = 3, Export = 1 (the
+ * export customer gets the fixed EUR price on EUR documents, see navonlineFixedEurPrice()).
  *
- * @param DoliDB $db         Database
- * @param int    $productId  Product id
- * @param int    $socId      Customer (third party) id
- * @param int    $priceLevel Price level of the customer
+ * @return array<int,int> tag id => price level ([] until the tags exist)
+ */
+function navonlinePriceGroups()
+{
+	$out = array();
+	foreach (array('NAVONLINE_PRICEGROUP_LIST' => 1, 'NAVONLINE_PRICEGROUP_PARTNER' => 2, 'NAVONLINE_PRICEGROUP_RESELLER' => 3, 'NAVONLINE_PRICEGROUP_EXPORT' => 1) as $const => $level) {
+		$id = getDolGlobalInt($const);
+		if ($id > 0) {
+			$out[$id] = $level;
+		}
+	}
+	return $out;
+}
+
+/**
+ * Is the third party in the Export price group?
+ *
+ * @param DoliDB $db    Database
+ * @param int    $socId Third party id
+ * @return bool
+ */
+function navonlineIsExportCustomer($db, $socId)
+{
+	$cat = getDolGlobalInt('NAVONLINE_PRICEGROUP_EXPORT');
+	if ($cat <= 0 || (int) $socId <= 0) {
+		return false;
+	}
+	$res = $db->query('SELECT 1 FROM '.$db->prefix().'categorie_societe WHERE fk_categorie = '.$cat.' AND fk_soc = '.((int) $socId));
+	return $res && $db->num_rows($res) > 0;
+}
+
+/**
+ * Put a third party in exactly one price group: removes its other price group tags, adds this one and sets the price
+ * level of the group. Plain SQL (no category triggers): called from the category / third party triggers themselves.
+ *
+ * @param DoliDB $db    Database
+ * @param int    $socId Third party id
+ * @param int    $catId Price group tag id (one of navonlinePriceGroups())
+ * @return bool
+ */
+function navonlineSetPriceGroup($db, $socId, $catId)
+{
+	$groups = navonlinePriceGroups();
+	$socId = (int) $socId;
+	$catId = (int) $catId;
+	if ($socId <= 0 || !isset($groups[$catId])) {
+		return false;
+	}
+	$p = $db->prefix();
+	$others = array_diff(array_keys($groups), array($catId));
+	if ($others && !$db->query('DELETE FROM '.$p.'categorie_societe WHERE fk_soc = '.$socId.' AND fk_categorie IN ('.implode(',', $others).')')) {
+		return false;
+	}
+	$res = $db->query('SELECT 1 FROM '.$p.'categorie_societe WHERE fk_categorie = '.$catId.' AND fk_soc = '.$socId);
+	if ($res && !$db->num_rows($res) && !$db->query('INSERT INTO '.$p.'categorie_societe (fk_categorie, fk_soc) VALUES ('.$catId.', '.$socId.')')) {
+		return false;
+	}
+	return (bool) $db->query('UPDATE '.$p.'societe SET price_level = '.((int) $groups[$catId]).' WHERE rowid = '.$socId);
+}
+
+/**
+ * Price group tag of a third party (the first one if, against the rule, it has several), 0 when none.
+ *
+ * @param DoliDB $db    Database
+ * @param int    $socId Third party id
+ * @return int
+ */
+function navonlinePriceGroupOf($db, $socId)
+{
+	$groups = navonlinePriceGroups();
+	if (!$groups || (int) $socId <= 0) {
+		return 0;
+	}
+	$res = $db->query('SELECT fk_categorie FROM '.$db->prefix().'categorie_societe WHERE fk_soc = '.((int) $socId).' AND fk_categorie IN ('.implode(',', array_keys($groups)).') ORDER BY fk_categorie');
+	$o = $res ? $db->fetch_object($res) : null;
+	return $o ? (int) $o->fk_categorie : 0;
+}
+
+/**
+ * Fixed net EUR unit price of a product for a customer, 0 when none: the customer's own EUR price
+ * (llx_navonline_custprice, "Vevői euróárak" tab of the product card) whatever its price group, else the general
+ * "Export ár (EUR)" (product extrafield export_price_eur) for a customer in the Export price group. Only used on EUR
+ * documents (getSellPrice hook, line insert trigger).
+ *
+ * @param DoliDB $db        Database
+ * @param int    $productId Product id
+ * @param int    $socId     Customer (third party) id
  * @return float
  */
-function navonlineFixedEurPrice($db, $productId, $socId, $priceLevel)
+function navonlineFixedEurPrice($db, $productId, $socId)
 {
 	global $conf;
 
 	$productId = (int) $productId;
 	$socId = (int) $socId;
-	if ($productId <= 0) {
+	if ($productId <= 0 || $socId <= 0) {
 		return 0.0;
 	}
-	if ($socId > 0) {
-		$res = $db->query('SELECT price_eur FROM '.$db->prefix().'navonline_custprice WHERE fk_product = '.$productId.' AND fk_soc = '.$socId.' AND entity = '.((int) $conf->entity));
-		$o = $res ? $db->fetch_object($res) : null;
-		if ($o && (float) $o->price_eur > 0) {
-			return (float) $o->price_eur;
-		}
+	$res = $db->query('SELECT price_eur FROM '.$db->prefix().'navonline_custprice WHERE fk_product = '.$productId.' AND fk_soc = '.$socId.' AND entity = '.((int) $conf->entity));
+	$o = $res ? $db->fetch_object($res) : null;
+	if ($o && (float) $o->price_eur > 0) {
+		return (float) $o->price_eur;
 	}
-	if ((int) $priceLevel !== getDolGlobalInt('NAVONLINE_EXPORT_PRICE_LEVEL', 4)) {
+	if (!navonlineIsExportCustomer($db, $socId)) {
 		return 0.0;
 	}
 	$res = $db->query('SELECT export_price_eur FROM '.$db->prefix().'product_extrafields WHERE fk_object = '.$productId);

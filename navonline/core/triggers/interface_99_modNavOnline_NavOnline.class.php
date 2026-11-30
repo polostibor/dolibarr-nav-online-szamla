@@ -80,6 +80,9 @@ class InterfaceNavOnline extends DolibarrTriggers
 					$object->shipping_method_id = $sm;
 				}
 			}
+			if ($action !== 'BILL_SUPPLIER_MODIFY') {
+				$this->priceGroup($action, $object);	// price group of a new customer (Listaár)
+			}
 			return $this->pairPaymentSociete($object);
 		}
 		if (in_array($action, array('BILL_CREATE', 'BILL_MODIFY', 'BILL_VALIDATE', 'PROPAL_CREATE', 'PROPAL_MODIFY', 'PROPAL_VALIDATE', 'ORDER_CREATE', 'ORDER_MODIFY', 'ORDER_VALIDATE'), true)) {
@@ -155,9 +158,8 @@ class InterfaceNavOnline extends DolibarrTriggers
 			case 'LINEPROPAL_INSERT':
 			case 'LINEORDER_INSERT':
 				return $this->exactExportEurPrice($action, $object);
-			case 'PRODUCT_CREATE':
-			case 'PRODUCT_MODIFY':
-				return $this->exportLevelHufFromEur($action, $object, $user);
+			case 'CATEGORY_MODIFY':
+				return $this->priceGroup($action, $object);
 			case 'LINEBILL_SUPPLIER_CREATE':
 			case 'LINEBILL_SUPPLIER_MODIFY':
 				return $this->supplierLineHufFromForeign($object);
@@ -711,60 +713,46 @@ class InterfaceNavOnline extends DolibarrTriggers
 	}
 
 	/**
-	 * Fixed export price in EUR: when "Export ár (EUR)" (extrafield export_price_eur) is set on a new product or changed
-	 * on a product (card edit or the extrafield's own edit, both give oldcopy), the HUF price of the export price level
-	 * (NAVONLINE_EXPORT_PRICE_LEVEL, default 4) is recalculated at today's EUR rate. It is used on HUF documents of
-	 * export-level customers; EUR documents take the EUR price itself (getSellPrice hook). Other edits of the product
-	 * leave the level price alone. VAT rate and minimum price of the level are kept.
+	 * Price groups ("Árcsoportok" customer tags, navonlinePriceGroups()): every customer is in exactly one of them and
+	 * its price level follows the group (Listaár 1, Üzleti partner 2, Viszonteladó 3, Export 1).
+	 * - CATEGORY_MODIFY with a price group linked to a third party: its other price groups are removed, the level set;
+	 *   unlinked: a customer left without price group goes back to Listaár.
+	 * - COMPANY_CREATE / COMPANY_MODIFY: a customer without price group gets Listaár (also a third party that becomes
+	 *   a customer). The price level field is set by the group; Dolibarr changes it without a trigger (multiprix.php),
+	 *   so the customer card sets it back (ActionsNavonline::priceGroupLevelCheck()) and pricing uses the group level.
+	 * Plain SQL in navonlineSetPriceGroup(), so these changes raise no further triggers.
 	 *
-	 * @param string  $action PRODUCT_CREATE or PRODUCT_MODIFY
-	 * @param Product $object Product
-	 * @param User    $user   User
-	 * @return int 0 (a missing rate is only logged: the product save is never refused)
+	 * @param string           $action Trigger code
+	 * @param Categorie|Societe $object Tag or third party
+	 * @return int 0
 	 */
-	private function exportLevelHufFromEur($action, $object, User $user)
+	private function priceGroup($action, $object)
 	{
-		if (!getDolGlobalString('PRODUIT_MULTIPRICES') || !is_object($object) || empty($object->id)) {
+		$groups = navonlinePriceGroups();
+		if (!$groups || !is_object($object)) {
 			return 0;
 		}
-		$eur = (float) ($object->array_options['options_export_price_eur'] ?? 0);
-		if ($eur <= 0) {
-			return 0;
-		}
-		if ($action === 'PRODUCT_MODIFY') {
-			$old = $object->oldcopy ?? null;
-			if (!is_object($old) || !array_key_exists('options_export_price_eur', $object->array_options)) {
+		$list = getDolGlobalInt('NAVONLINE_PRICEGROUP_LIST');
+		if ($action === 'CATEGORY_MODIFY') {
+			$ctx = is_array($object->context ?? null) ? $object->context : array();
+			$soc = $ctx['linkto'] ?? ($ctx['unlinkoff'] ?? null);
+			if (!isset($groups[(int) $object->id]) || !is_object($soc) || ($soc->element ?? '') !== 'societe' || empty($soc->id)) {
 				return 0;
 			}
-			if (abs((float) ($old->array_options['options_export_price_eur'] ?? 0) - $eur) < 0.000001) {
-				return 0;
+			if (isset($ctx['linkto'])) {
+				navonlineSetPriceGroup($this->db, (int) $soc->id, (int) $object->id);
+			} elseif (!navonlinePriceGroupOf($this->db, (int) $soc->id) && in_array((int) $soc->client, array(1, 3), true) && $list > 0) {
+				navonlineSetPriceGroup($this->db, (int) $soc->id, $list);
 			}
-		}
-		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
-		require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
-		list(, $tx) = MultiCurrency::getIdAndTxFromCode($this->db, 'EUR', dol_now());	// EUR per 1 HUF
-		if ((float) $tx <= 0) {
-			dol_syslog(__METHOD__.' no EUR rate: export level price of product '.$object->id.' not updated', LOG_WARNING);
-			setEventMessages('Nincs EUR-árfolyam: az Export ár (forint) nem frissült', null, 'warnings');
 			return 0;
 		}
-		$level = getDolGlobalInt('NAVONLINE_EXPORT_PRICE_LEVEL', 4);
-		$huf = round($eur / (float) $tx, 2);
-		$p = new Product($this->db);
-		if ($p->fetch((int) $object->id) <= 0) {
+		if (($object->element ?? '') !== 'societe' || empty($object->id) || !in_array((int) $object->client, array(1, 3), true)) {
 			return 0;
 		}
-		if (abs((float) ($p->multiprices[$level] ?? 0) - $huf) < 0.005 && ($p->multiprices_base_type[$level] ?? 'HT') === 'HT') {
-			return 0;
+		$current = navonlinePriceGroupOf($this->db, (int) $object->id);
+		if (!$current && $list > 0) {
+			navonlineSetPriceGroup($this->db, (int) $object->id, $list);
 		}
-		$vat = $p->multiprices_tva_tx[$level] ?? $p->tva_tx;
-		$min = (float) ($p->multiprices_min[$level] ?? 0);
-		if ($p->updatePrice($huf, 'HT', $user, $vat, $min > $huf ? 0 : $min, $level, 0, 0, 1) < 0) {
-			dol_syslog(__METHOD__.' updatePrice failed for product '.$object->id.': '.$p->error, LOG_ERR);
-			setEventMessages('Az Export ár (forint) frissítése nem sikerült: '.$p->error, $p->errors, 'warnings');
-			return 0;
-		}
-		setEventMessages('Export ár (forint) frissítve: '.price($huf).' Ft ('.price($eur).' EUR, 1 EUR = '.price(1 / (float) $tx, 0, '', 1, 2, 2).' Ft)', null, 'mesgs');
 		return 0;
 	}
 
@@ -790,13 +778,19 @@ class InterfaceNavOnline extends DolibarrTriggers
 		if (empty($line->id) || $parentId <= 0 || empty($line->fk_product) || (int) ($line->special_code ?? 0) !== 0) {
 			return 0;
 		}
-		$sql = 'SELECT d.multicurrency_code, d.multicurrency_tx, d.fk_soc, s.price_level FROM '.$this->db->prefix().$parentTable.' d';
+		$sql = 'SELECT d.multicurrency_code, d.multicurrency_tx, d.fk_soc FROM '.$this->db->prefix().$parentTable.' d';
 		$sql .= ' JOIN '.$this->db->prefix().'societe s ON s.rowid = d.fk_soc WHERE d.rowid = '.$parentId;
 		$doc = $this->db->fetch_object($this->db->query($sql));
 		if (!$doc || strtoupper((string) $doc->multicurrency_code) !== 'EUR' || (float) $doc->multicurrency_tx <= 0) {
 			return 0;
 		}
-		$eur = navonlineFixedEurPrice($this->db, (int) $line->fk_product, (int) $doc->fk_soc, (int) $doc->price_level);
+		$eur = navonlineFixedEurPrice($this->db, (int) $line->fk_product, (int) $doc->fk_soc);
+		if ($eur <= 0 && (int) $line->product_type === 0 && navonlineIsExportCustomer($this->db, (int) $doc->fk_soc)) {
+			$res = $this->db->query('SELECT ref FROM '.$this->db->prefix().'product WHERE rowid = '.((int) $line->fk_product));
+			$o = $res ? $this->db->fetch_object($res) : null;
+			setEventMessages('A(z) '.($o ? $o->ref : $line->fk_product).' terméknek nincs Export ár (EUR) értéke (és vevői euróára sincs): a sorra a Listaár került, átváltva. Ellenőrizd a sor árát.', null, 'warnings');
+			return 0;
+		}
 		$cur = (float) $line->multicurrency_subprice;
 		if ($eur <= 0 || abs($cur - $eur) >= 0.05 || abs($cur - $eur) < 0.000001) {
 			return 0;
