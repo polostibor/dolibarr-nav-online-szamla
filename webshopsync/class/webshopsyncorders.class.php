@@ -402,10 +402,11 @@ class WebshopSyncOrders
 	 *
 	 * @param array<string,mixed> $o    Shop order
 	 * @param array<string,mixed> $plan plan() result with status 'create'
-	 * @param User                $user User
+	 * @param User                $user   User
+	 * @param bool                $manual Manual import from the admin page (an order placed before the cutover too)
 	 * @return int Order id, <0 on error ($this->error)
 	 */
-	public function create(array $o, array $plan, User $user)
+	public function create(array $o, array $plan, User $user, $manual = false)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
@@ -484,7 +485,11 @@ class WebshopSyncOrders
 			if ($cmd->valid($user) <= 0) {
 				throw new Exception('véglegesítés: '.$cmd->error.' '.implode(', ', (array) $cmd->errors));
 			}
-			$this->saveLink('order', (string) ((int) $o['id_order']), (string) $o['reference'], 'commande', (int) $cmd->id, self::LINK_IMPORTED, $cmd->ref);
+			$this->saveLink('order', (string) ((int) $o['id_order']), (string) $o['reference'], 'commande', (int) $cmd->id, self::LINK_IMPORTED, $cmd->ref.($manual ? ' (kézi átvétel)' : ''));
+			if ($manual) {
+				// A payment of such an order made before the cutover was invoiced in Naturasoft (see WebshopSyncEvents)
+				$this->setLinkData('order', (string) ((int) $o['id_order']), array('manual' => 1, 'before_cutover' => $plan['head']['date'] < self::cutoverDate() ? 1 : 0, 'by' => (int) $user->id));
+			}
 			$this->db->commit();
 			return (int) $cmd->id;
 		} catch (Exception $e) {
@@ -629,6 +634,35 @@ class WebshopSyncOrders
 		if (!$this->db->query($sql)) {
 			dol_syslog('webshopsync saveLink: '.$this->db->lasterror(), LOG_ERR);
 		}
+	}
+
+	/**
+	 * Data (JSON) of a link row.
+	 *
+	 * @param string $objtype  Object type
+	 * @param string $remoteId Remote id
+	 * @return array<string,mixed>
+	 */
+	public function getLinkData($objtype, $remoteId)
+	{
+		global $conf;
+		$o = $this->db->getRow('SELECT data FROM '.$this->db->prefix().'webshopsync_link WHERE entity = '.((int) $conf->entity).' AND shop = '.webshopsyncShopId()." AND objtype = '".$this->db->escape($objtype)."' AND remote_id = '".$this->db->escape($remoteId)."'");
+		$d = $o ? json_decode((string) $o->data, true) : null;
+		return is_array($d) ? $d : array();
+	}
+
+	/**
+	 * Replace the data (JSON) of a link row.
+	 *
+	 * @param string              $objtype  Object type
+	 * @param string              $remoteId Remote id
+	 * @param array<string,mixed> $data     Data
+	 * @return void
+	 */
+	public function setLinkData($objtype, $remoteId, array $data)
+	{
+		global $conf;
+		$this->db->query('UPDATE '.$this->db->prefix()."webshopsync_link SET data = '".$this->db->escape(json_encode($data, JSON_UNESCAPED_UNICODE))."' WHERE entity = ".((int) $conf->entity).' AND shop = '.webshopsyncShopId()." AND objtype = '".$this->db->escape($objtype)."' AND remote_id = '".$this->db->escape($remoteId)."'");
 	}
 
 	/**

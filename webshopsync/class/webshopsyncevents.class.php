@@ -195,6 +195,16 @@ class WebshopSyncEvents
 			return;
 		}
 		$payDay = (string) ($e['payment_date'] ?? substr((string) $e['date_add'], 0, 10));
+		$od = $this->orders->getLinkData('order', (string) ((int) $e['id_order']));
+		if (!empty($od['manual']) && $payDay < WebshopSyncOrders::cutoverDate()) {
+			// Manually taken over December order paid before the cutover: the payment was invoiced in Naturasoft; the
+			// Dolibarr invoice will need the Naturasoft deposit deducted by hand (plan, decision 13)
+			$od['prepaid_before_cutover'] = $payDay;
+			$this->orders->setLinkData('order', (string) ((int) $e['id_order']), $od);
+			$this->log('warning', ((string) ($e['reference'] ?? '')).': fizetés a fordulónap előtt ('.$payDay.'), a Naturasoftban számlázva – a Dolibarr-számla piszkozat marad a kézi előleglevonáshoz', (int) $e['id_order'], 'commande', $fkOrder);
+			$this->setEventStatus($evId, self::EV_DONE, 'fordulónap előtti fizetés (Naturasoft)');
+			return;
+		}
 		$simplify = getDolGlobalString('WEBSHOPSYNC_SAME_DAY_SINGLE_INVOICE', '1') !== '0';
 		if ($simplify && $this->queuedShipDay((int) $e['id_order']) === $payDay) {
 			// Shipped on the payment day (already in the queue): the shipment makes one invoice with this payment
@@ -348,6 +358,18 @@ class WebshopSyncEvents
 				}
 			}
 			$inv->fetch($inv->id);
+			$od = $this->orders->getLinkData('order', (string) ((int) $e['id_order']));
+			if (!empty($od['prepaid_before_cutover'])) {
+				// Paid before the cutover (Naturasoft deposit): the invoice stays a draft for the manual deduction line
+				$this->db->commit();
+				$exp = new Expedition($this->db);
+				$exp->fetch($expId);
+				$this->log('warning', $exp->ref.' + számlapiszkozat '.$inv->ref.' ← '.$cmd->ref.' ('.$cmd->ref_client.'): a fordulónap előtti fizetés ('.$od['prepaid_before_cutover'].') Naturasoft-előlegét kézzel kell levonni a számlán (a Naturasoft-előlegszámla számával), utána véglegesíteni', (int) $e['id_order'], 'facture', (int) $inv->id);
+				$this->setEventStatus($evId, self::EV_DONE, $exp->ref.' / piszkozat '.$inv->ref.' (kézi előleglevonás)');
+				$this->links[] = array('id_order' => (int) $e['id_order'], 'dolibarr_order' => $cmd->ref, 'dolibarr_status' => 'updated', 'message' => $exp->ref.'; a számla kézi előleglevonásra vár');
+				$this->stat['shipment']++;
+				return;
+			}
 			if ($inv->validate($user) <= 0) {
 				throw new Exception('számla véglegesítése: '.$inv->error.' '.implode(', ', (array) $inv->errors));
 			}

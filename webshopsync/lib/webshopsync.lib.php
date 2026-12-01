@@ -181,6 +181,10 @@ function webshopsyncAdminPrepareHead()
 	$head[$h][1] = $langs->trans('Settings');
 	$head[$h][2] = 'settings';
 	$h++;
+	$head[$h][0] = dol_buildpath('/webshopsync/admin/import.php', 1);
+	$head[$h][1] = $langs->trans('WebshopSyncImportTab');
+	$head[$h][2] = 'import';
+	$h++;
 	$head[$h][0] = dol_buildpath('/webshopsync/admin/log.php', 1);
 	$head[$h][1] = $langs->trans('WebshopSyncLogTab');
 	$head[$h][2] = 'log';
