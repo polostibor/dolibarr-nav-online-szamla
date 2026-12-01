@@ -175,6 +175,7 @@ A termékkártya *db/raklap* és *Raklapkedvezmény (%)* mezőjével megadható 
 - A tesztkörnyezet `queryTaxpayer` válasza hibás ÁFA-kódokat adhat: ezeket ne másold át éles adatokba.
 - Éles indulás előtt kapcsold be a próbaüzemet (dry-run), állítsd be az élesítés dátumát (`NAVONLINE_GOLIVE_DATE`), és csak ezután válts éles környezetre.
 - Éles induláskor kapcsold be az `INVOICE_CAN_NEVER_BE_REMOVED` beállítást: kiállított számla nem törölhető, csak sztornózható. A próbaszámlákat előtte töröld.
+- Az élesítés dátuma előtt vevői számla és jóváírás nem véglegesíthető (a piszkozat elmenthető). Így a próbaszámlák törlése után nem kerülhet be végleges sorszámú számla, amely csak a tesztkörnyezetbe ment. Ajánlat, megrendelés és szállítólevél addig is készíthető.
 
 ---
 
@@ -330,3 +331,4 @@ The *db/raklap* (units per pallet) and *Raklapkedvezmény (%)* (pallet discount)
 - The test environment's `queryTaxpayer` may return wrong VAT codes. Don't copy them into production data.
 - Before going live, turn on dry-run, set the go-live date (`NAVONLINE_GOLIVE_DATE`), and only then switch to production.
 - When going live, turn on `INVOICE_CAN_NEVER_BE_REMOVED`: an issued invoice can't be deleted, only reversed with a credit note. Delete the test invoices before that.
+- Before the go-live date no customer invoice or credit note can be validated (drafts can be saved). This keeps an invoice reported only to the test environment out of the numbering once the test invoices are deleted. Proposals, orders and shipments can be made meanwhile.

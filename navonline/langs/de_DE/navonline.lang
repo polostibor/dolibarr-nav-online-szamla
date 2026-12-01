@@ -182,6 +182,7 @@ NavOnlineExtraExitDateHelp = Datum, an dem die Ware die Europäische Union laut 
 NavOnlineErrOssMixed = Ein Beleg darf nicht zugleich OSS-Positionen (ausländische MwSt-Sätze) und andere Positionen enthalten: eine OSS-Rechnung wird nicht an die NAV gemeldet und ist nicht Teil der e-ÁFA (sie gehört in die OSS-Erklärung), andere Rechnungen schon. Bitte auf zwei Belege aufteilen.
 NavOnlineErrOssEnqueue = OSS-Rechnung (ausländische MwSt-Sätze): kann nicht an die NAV gesendet werden, sie gehört in die vierteljährliche OSS-Erklärung.
 # Rechnungsarten und Díjbekérő
+NavOnlineErrBeforeGoLive = Die produktive NAV-Online-Számla-Meldung beginnt am %s: bis dahin kann keine Kundenrechnung oder Gutschrift freigegeben werden. Der Entwurf kann gespeichert und ab dem Starttermin freigegeben werden.
 NavOnlineErrReplacementType = Eine Ersatzrechnung kann mit diesem Modul nicht an die NAV gesendet werden. Zur Korrektur eine Gutschrift zur ursprünglichen Rechnung und danach eine neue Rechnung ausstellen.
 NavOnlineErrSituationType = Eine Abschlagsrechnung nach Baufortschritt kann mit diesem Modul nicht an die NAV gesendet werden. Stattdessen Anzahlungsrechnungen und eine Schlussrechnung ausstellen.
 NavOnlineErrProformaEnqueue = Proforma: keine Rechnung, daher nicht an die NAV sendbar.

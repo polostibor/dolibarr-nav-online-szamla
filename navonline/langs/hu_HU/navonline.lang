@@ -330,6 +330,7 @@ NavOnlineExtraExitDateHelp = Az áru Európai Unióból való kilépésének dá
 NavOnlineErrOssMixed = Egy bizonylaton nem lehet egyszerre OSS-tétel (külföldi áfakulcs) és más tétel: az OSS-számla nem kerül a NAV-hoz és az e-ÁFA-ba (az OSS-bevallásban szerepel), a többi számla igen. Válaszd szét két bizonylatra.
 NavOnlineErrOssEnqueue = OSS-számla (külföldi áfakulcsok): nem küldhető a NAV-nak, a negyedéves OSS-bevallásban kell szerepeltetni.
 # Számlatípusok és díjbekérő
+NavOnlineErrBeforeGoLive = A NAV Online Számla éles adatszolgáltatásának indulási napja %s, addig vevői számla és jóváírás nem véglegesíthető. A piszkozat elmenthető, és az indulás napjától véglegesíthető.
 NavOnlineErrReplacementType = Helyesbítő számla (Dolibarrban „Csere számla”) nem küldhető a NAV-nak ebben a modulban. Helyesbítéshez állíts ki jóváírást az eredeti számlára, majd új számlát.
 NavOnlineErrSituationType = Részszámla (Dolibarrban „Helyzetszámla”) nem küldhető a NAV-nak ebben a modulban. Állíts ki helyette előlegszámlákat és végszámlát.
 NavOnlineErrProformaEnqueue = Proforma: nem számla, ezért nem küldhető a NAV-nak.

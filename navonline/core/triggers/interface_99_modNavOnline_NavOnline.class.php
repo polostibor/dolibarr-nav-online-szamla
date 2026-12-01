@@ -112,7 +112,7 @@ class InterfaceNavOnline extends DolibarrTriggers
 				}
 				return $this->bankAccountForCurrency($object, $conf, true);
 			case 'BILL_VALIDATE':
-				if ($this->unsupportedInvoiceType($object) < 0 || $this->mixedZeroCases($object) < 0 || $this->reverseChargeBuyer($object) < 0 || $this->subjectExemptSeller($object) < 0 || $this->intraCommunityBuyer($object) < 0 || $this->exportAndGoodsOnly($object) < 0 || $this->ossMixed($object) < 0) {
+				if ($this->beforeGoLive($object) < 0 || $this->unsupportedInvoiceType($object) < 0 || $this->mixedZeroCases($object) < 0 || $this->reverseChargeBuyer($object) < 0 || $this->subjectExemptSeller($object) < 0 || $this->intraCommunityBuyer($object) < 0 || $this->exportAndGoodsOnly($object) < 0 || $this->ossMixed($object) < 0) {
 					return -1;	// validation refused (nothing is reported to NAV)
 				}
 				// Teljesítés dátuma first: the PDF (generated after validation) and the NAV XML must show the same date
@@ -185,6 +185,33 @@ class InterfaceNavOnline extends DolibarrTriggers
 		}
 
 		return 0;
+	}
+
+	/**
+	 * No customer invoice is issued before the go-live date (NAVONLINE_GOLIVE_DATE): the trial invoices are deleted and
+	 * INVOICE_CAN_NEVER_BE_REMOVED is on, so an invoice validated in the meantime would stay in the numbering for good,
+	 * reported only to the NAV test environment. Validation is refused; drafts can still be made and saved. The issue date
+	 * is the validation day (FAC_FORCE_DATE_VALIDATION), so the guard lifts by itself on the go-live date.
+	 *
+	 * @param Facture $object Invoice being validated
+	 * @return int -1 = refused, 0 = OK
+	 */
+	private function beforeGoLive($object)
+	{
+		global $langs;
+
+		if (!$this->isCustomerInvoice($object)) {
+			return 0;
+		}
+		$goLive = navonlineGetGoLiveDate();
+		$issue = dol_print_date(!empty($object->date) ? $object->date : dol_now(), '%Y-%m-%d');
+		if ($issue >= $goLive) {
+			return 0;
+		}
+		$langs->load('navonline@navonline');
+		$this->errors[] = $langs->trans('NavOnlineErrBeforeGoLive', dol_print_date(dol_stringtotime($goLive.' 00:00:00'), 'day'));
+		$this->error = end($this->errors);
+		return -1;
 	}
 
 	/**
