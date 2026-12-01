@@ -141,12 +141,12 @@ class WebshopSyncPrices
 				}
 				continue;
 			}
-			$item = array('reference' => $ref, 'list_net' => $c['l'], 'partner_net' => $c['p'], 'reseller_net' => $c['r']);
+			$item = array('reference' => (string) $ref, 'list_net' => $c['l'], 'partner_net' => $c['p'], 'reseller_net' => $c['r']);
 			if ($change > self::SHOP_LIMIT) {
 				$item['confirm_large_change'] = true;
 			}
 			$items[] = $item;
-			$refs[] = $ref;
+			$refs[] = (string) $ref;
 		}
 		return array('items' => $items, 'refs' => $refs, 'waiting' => $waiting, 'invalid' => $invalid);
 	}

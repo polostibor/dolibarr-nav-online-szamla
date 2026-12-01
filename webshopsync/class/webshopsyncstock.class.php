@@ -137,7 +137,7 @@ class WebshopSyncStock
 					}
 				}
 			}
-			$items[] = array('reference' => $ref, 'quantity' => $c['qty']);
+			$items[] = array('reference' => (string) $ref, 'quantity' => $c['qty']);
 		}
 		return $items;
 	}
