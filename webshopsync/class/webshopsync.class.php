@@ -337,8 +337,11 @@ class WebshopSync
 			$after = (int) ($r['next_after_id'] ?? $after);
 			webshopsyncSetState($this->db, 'orders_after_id', (string) $after);
 			if (empty($r['has_more'])) {
+				// The cursor is at the end of the list: orders_imported_up_to is above every order seen (2026 ones too)
+				webshopsyncSetState($this->db, 'orders_caught_up', (string) dol_now());
 				break;
 			}
+			webshopsyncSetState($this->db, 'orders_caught_up', '0');
 		}
 
 		// 3. Tell the shop (one batch call, ≤ 50 items per call)
@@ -470,6 +473,13 @@ class WebshopSync
 		$today = dol_print_date(dol_now(), '%Y-%m-%d');
 		if (!$dry && $today < WebshopSyncStock::fromDate()) {
 			webshopsyncLog($this->db, 'stock', 'info', 'készletküldés csak '.WebshopSyncStock::fromDate().'-tól (nyitó leltár)', $this->runId);
+			return 0;
+		}
+		// orders_imported_up_to must be above every order the shop has (the 2026 ones included, they are either taken over
+		// by hand or deducted from the opening inventory): otherwise the shop would deduct them once more. So the stock is
+		// only sent once the orders job has read the shop's order list to its end (live).
+		if (!$dry && (int) webshopsyncGetState($this->db, 'orders_caught_up', '0') <= 0) {
+			webshopsyncLog($this->db, 'stock', 'warning', 'készletküldés kihagyva: a rendelésátvétel még nem olvasta végig a bolt rendeléseit (orders_imported_up_to nem végleges); a rendelésátvétel bekapcsolása után a következő futás küldi', $this->runId);
 			return 0;
 		}
 		$lastFull = (int) webshopsyncGetState($this->db, 'stock_full_at', '0');
