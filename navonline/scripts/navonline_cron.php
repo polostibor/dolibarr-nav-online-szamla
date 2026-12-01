@@ -20,7 +20,8 @@
  * \ingroup navonline
  * \brief   CLI runner of the NavOnline scheduled jobs, for the OS scheduler (Windows Task Scheduler / cron).
  *
- * Runs the module's jobs (NavOnlineSendQueue every 5 minutes, NavOnlineMnbRates daily) through the Dolibarr CronJob
+ * Runs the module's jobs (NavOnlineSendQueue every 5 minutes, NavOnlineMnbRates daily) and, when that module is
+ * enabled, the jobs of the Webshop összekötő module (webshopsync: WebshopSyncRun every 5 minutes) through the Dolibarr CronJob
  * class (run_jobs + reprogram_jobs), so the result, output and next run date are visible in Setup > Scheduled jobs.
  * Each enabled job runs only when it is due. Unlike scripts/cron/cron_run_jobs.php it needs no security key on the
  * command line (CLI only; access to this machine is already required).
@@ -86,7 +87,12 @@ foreach (array_slice($argv, 1) as $a) {
 
 // Jobs of the module
 $jobs = array();
-$resql = $db->query("SELECT rowid, label FROM ".$db->prefix()."cronjob WHERE module_name = 'navonline' AND entity IN (0, ".((int) $conf->entity).") ORDER BY priority, rowid");
+// The webshop connector's job rides on the same OS task (one 5-minute task for both modules, no key on the command line)
+$modules = array("'navonline'");
+if (isModEnabled('webshopsync')) {
+	$modules[] = "'webshopsync'";
+}
+$resql = $db->query("SELECT rowid, label FROM ".$db->prefix()."cronjob WHERE module_name IN (".implode(', ', $modules).") AND entity IN (0, ".((int) $conf->entity).") ORDER BY priority, rowid");
 while ($resql && ($o = $db->fetch_object($resql))) {
 	$jobs[$o->label] = (int) $o->rowid;
 }

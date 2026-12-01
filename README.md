@@ -175,6 +175,7 @@ A termékkártya *db/raklap* és *Raklapkedvezmény (%)* mezőjével megadható 
 
 A `webshopsync` modul a Dolibarr oldalán futtatja a webshop-kapcsolatot. Az ütemezett feladat (`WebshopSyncRun`, Beállítások → Ütemezett feladatok) 5 percenként fut, ennél sűrűbben nem, és egyszerre egy kérést küld a bolti `dolisync` modulnak.
 
+- **Ütemezés:** a `WebshopSyncRun` feladatot ugyanaz a Windows-feladat futtatja, mint a NavOnline feladatait (`navonline/scripts/navonline_cron.php`, 5 percenként); a futtató a bekapcsolt `webshopsync` modul feladatait is elindítja, ha esedékesek.
 - **Beállítás:** a végpont címe a modul beállítóoldalán van. A közös kulcs a `webshopsync/config/credentials.php` fájlban van: a `credentials.php.example` másolata, kézzel kell kitölteni, nem kerül gitbe. Ugyanez a kulcs kerül a bolti modulba. Helyben a `Saját tanúsítványkiadó (CA) fájl` mezőbe a Laragon tanúsítványa írható, így a HTTPS-ellenőrzés bekapcsolva maradhat.
 - **Aláírás:** minden kérésben `X-Dolisync-Timestamp`, `X-Dolisync-Nonce` és `X-Dolisync-Signature` fejléc van. Az aláírás HMAC-SHA256 a kulccsal: `időbélyeg ⏎ nonce ⏎ METÓDUS ⏎ útvonal?lekérdezés ⏎ törzs`.
 - **Futás:** zárral véd az egyidejű futás ellen, és ellenőrzi a kapcsolatot (`health`). Utána a bekapcsolt feladatok ebben a sorrendben futnak: vevőcsoportok, rendelések, állapotok, bizonylatok, készlet, árak.
@@ -349,6 +350,7 @@ The *db/raklap* (units per pallet) and *Raklapkedvezmény (%)* (pallet discount)
 
 The `webshopsync` module runs the webshop connection on the Dolibarr side. The scheduled job (`WebshopSyncRun`, Setup → Scheduled jobs) runs every 5 minutes, never more often, and sends one request at a time to the shop's `dolisync` module.
 
+- **Scheduling:** the `WebshopSyncRun` job is run by the same Windows task as the NavOnline jobs (`navonline/scripts/navonline_cron.php`, every 5 minutes); the runner also starts the due jobs of the enabled `webshopsync` module.
 - **Setup:** the endpoint address is on the module's setup page. The shared key is in `webshopsync/config/credentials.php`: a copy of `credentials.php.example`, filled in by hand and never committed. The same key goes into the shop module. Locally, the Laragon certificate can be set as *Own certificate authority (CA) file*, so HTTPS verification stays on.
 - **Signature:** every request carries `X-Dolisync-Timestamp`, `X-Dolisync-Nonce` and `X-Dolisync-Signature`. The signature is HMAC-SHA256 with the key over `timestamp ⏎ nonce ⏎ METHOD ⏎ path?query ⏎ body`.
 - **Run:** a lock prevents concurrent runs, and a connection check (`health`) comes first. Then the jobs that are switched on run in this order: customer groups, orders, order states, documents, stock, prices.
