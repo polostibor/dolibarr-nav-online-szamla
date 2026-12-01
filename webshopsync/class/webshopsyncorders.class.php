@@ -219,7 +219,15 @@ class WebshopSyncOrders
 			if (!empty($vat['error'])) {
 				$p['errors'][] = $k.': '.$vat['error'];
 			}
-			$p['lines'][] = array_merge(array('ref' => $svcRef, 'fk_product' => $fk, 'qty' => 1, 'service' => $k), $this->grossLine(1, (float) ($o[$k]['total_tax_incl'] ?? 0), 0, $vat, $net));
+			$line = array_merge(array('ref' => $svcRef, 'fk_product' => $fk, 'qty' => 1, 'service' => $k), $this->grossLine(1, (float) ($o[$k]['total_tax_incl'] ?? 0), 0, $vat, $net));
+			if (in_array($vat['code'], array('KBAET', 'EAM'), true)) {
+				// Intra-EU supply / export of goods: the fee charged to the buyer is an accessory cost of the goods (Áfa tv. 70. §,
+				// user's decision 2026-12-01): a free product line with the goods' exemption code (these codes are for goods only)
+				$line['accessory'] = 1;
+				$line['label'] = (string) $this->db->getRow('SELECT label FROM '.$this->db->prefix().'product WHERE rowid = '.((int) $fk))->label;
+				$line['fk_product'] = 0;
+			}
+			$p['lines'][] = $line;
 		}
 
 		// Totals check (in the order currency, at the currency precision)
@@ -409,10 +417,11 @@ class WebshopSyncOrders
 			$this->error = 'nem létrehozható terv ('.$plan['status'].')';
 			return -1;
 		}
-		if ($plan['head']['currency'] !== 'HUF') {
-			$this->error = 'devizás rendelés éles átvétele még nincs elkészítve ('.$plan['head']['currency'].')';
-			return -1;
-		}
+		global $conf;
+		$cur = $plan['head']['currency'];
+		$foreign = $cur !== $conf->currency;
+		$fkCur = 0;
+		$tx = 1.0;
 
 		$this->db->begin();
 		try {
@@ -428,7 +437,17 @@ class WebshopSyncOrders
 			$cmd->cond_reglement_id = $this->dictId('c_payment_term', 'code', $plan['head']['term']);
 			$cmd->mode_reglement_id = $this->dictId('c_paiement', 'code', $plan['head']['mode']);
 			$cmd->shipping_method_id = $this->dictId('c_shipment_mode', 'code', $plan['head']['shipping_method']);
-			$cmd->multicurrency_code = 'HUF';
+			if ($foreign) {
+				// Rate of the order day (MULTICURRENCY_USE_RATE_ON_DOCUMENT_DATE); the invoice gets the rate of its tax point later (NavOnline)
+				require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+				list($fkCur, $tx) = MultiCurrency::getIdAndTxFromCode($this->db, $cur, $cmd->date);
+				if ((int) $fkCur <= 0 || (float) $tx <= 0) {
+					throw new Exception('nincs árfolyam: '.$cur);
+				}
+				$cmd->fk_multicurrency = (int) $fkCur;
+				$cmd->multicurrency_tx = (float) $tx;
+			}
+			$cmd->multicurrency_code = $cur;
 			$cmd->note_public = trim((string) ($o['note'] ?? ''));
 			$cmd->note_private = 'Webshop: '.$o['reference'].' (id_order '.((int) $o['id_order']).', '.$plan['head']['payment_label'].')';
 			$cmd->module_source = 'webshopsync';
@@ -437,14 +456,23 @@ class WebshopSyncOrders
 			}
 			foreach ($plan['lines'] as $l) {
 				$txtva = $l['vat_src_code'] !== '' ? $l['tva_tx'].' ('.$l['vat_src_code'].')' : $l['tva_tx'];
-				$r = $cmd->addline('', $l['subprice'], $l['qty'], $txtva, 0, 0, $l['fk_product'], $l['remise_percent'], 0, 0, 'TTC', $l['pu_ttc'], '', '', !empty($l['service']) ? 1 : 0);
+				$desc = !empty($l['accessory']) ? $l['label'] : '';
+				$ltype = !empty($l['accessory']) ? 0 : (!empty($l['service']) ? 1 : 0);
+				if ($foreign) {
+					// Gross basis in the order currency: Dolibarr recomputes the currency amounts from the currency unit price
+					// with the same price base (TTC), so the currency gross equals the shop's; HUF = currency / rate
+					$r = $cmd->addline($desc, 0, $l['qty'], $txtva, 0, 0, $l['fk_product'], $l['remise_percent'], 0, 0, 'TTC', $l['pu_ttc'] / (float) $tx, '', '', $ltype, -1, 0, 0, null, 0, '', array(), null, '', 0, $l['pu_ttc']);
+				} else {
+					$r = $cmd->addline($desc, $l['subprice'], $l['qty'], $txtva, 0, 0, $l['fk_product'], $l['remise_percent'], 0, 0, 'TTC', $l['pu_ttc'], '', '', $ltype);
+				}
 				if ($r <= 0) {
 					throw new Exception('sor '.$l['ref'].': '.$cmd->error);
 				}
 			}
 			$cmd->fetch($cmd->id);
-			if (abs((float) $cmd->total_ttc - (float) $plan['totals']['shop_ttc']) >= 0.005) {
-				throw new Exception('a megrendelés bruttója '.price2num($cmd->total_ttc, 'MT').' ≠ bolt '.$plan['totals']['shop_ttc']);
+			$gross = $foreign ? (float) $cmd->multicurrency_total_ttc : (float) $cmd->total_ttc;
+			if (abs($gross - (float) $plan['totals']['shop_ttc']) >= 0.005) {
+				throw new Exception('a megrendelés bruttója '.price2num($gross, 'MT').' '.$cur.' ≠ bolt '.$plan['totals']['shop_ttc']);
 			}
 			// Billing / shipping contact when the address differs from the partner's
 			foreach (array('BILLING' => 'address_invoice', 'SHIPPING' => 'address_delivery') as $type => $k) {

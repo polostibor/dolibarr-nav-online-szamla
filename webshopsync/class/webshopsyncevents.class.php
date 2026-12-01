@@ -223,9 +223,12 @@ class WebshopSyncEvents
 		$cmd = new Commande($this->db);
 		$cmd->fetch($fkOrder);
 		$payTs = $this->dayTs((string) ($e['payment_date'] ?? substr((string) $e['date_add'], 0, 10)));
+		global $conf;
+		$foreign = $cmd->multicurrency_code && $cmd->multicurrency_code !== $conf->currency;
+		$orderGross = $foreign ? (float) $cmd->multicurrency_total_ttc : (float) $cmd->total_ttc;
 		$amount = (float) ($e['payment_amount'] ?? 0);
-		if ($amount > 0 && abs($amount - (float) $cmd->total_ttc) >= 0.005) {
-			$this->failEvent($e, $fkOrder, 'a befizetés ('.$amount.') nem egyezik a megrendelés bruttójával ('.price2num($cmd->total_ttc, 'MT').'): részfizetés, kézi döntés kell');
+		if ($amount > 0 && abs($amount - $orderGross) >= 0.005) {
+			$this->failEvent($e, $fkOrder, 'a befizetés ('.$amount.') nem egyezik a megrendelés bruttójával ('.price2num($orderGross, 'MT').' '.$cmd->multicurrency_code.'): részfizetés, kézi döntés kell');
 			return -1;
 		}
 
@@ -241,6 +244,8 @@ class WebshopSyncEvents
 			$dep->ref_client = $cmd->ref_client;
 			$dep->module_source = 'webshopsync';
 			$dep->multicurrency_code = $cmd->multicurrency_code;
+			$dep->fk_multicurrency = $cmd->fk_multicurrency;
+			$dep->multicurrency_tx = $cmd->multicurrency_tx;
 			$dep->note_private = 'Webshop előleg: '.$cmd->ref_client.' ('.$cmd->ref.')';
 			$dep->origin = $dep->origin_type = 'commande';
 			$dep->origin_id = $cmd->id;
@@ -252,10 +257,16 @@ class WebshopSyncEvents
 			$byVat = array();
 			foreach ($cmd->lines as $l) {
 				$key = $l->tva_tx.($l->vat_src_code ? ' ('.$l->vat_src_code.')' : '');
-				$byVat[$key] = ($byVat[$key] ?? 0) + (float) $l->total_ttc;
+				$byVat[$key] = ($byVat[$key] ?? 0) + (float) ($foreign ? $l->multicurrency_total_ttc : $l->total_ttc);
 			}
 			foreach ($byVat as $key => $ttc) {
-				$r = $dep->addline('(DEPOSIT) (100%) - '.$cmd->ref, 0, 1, $key, 0, 0, 0, 0, '', '', 0, 0, 0, 'TTC', price2num($ttc, 'MT'), 0);
+				$ttc = (float) price2num($ttc, 'MT');
+				if ($foreign) {
+					// Gross in the order currency (= what was paid), HUF = currency / rate
+					$r = $dep->addline('(DEPOSIT) (100%) - '.$cmd->ref, 0, 1, $key, 0, 0, 0, 0, '', '', 0, 0, 0, 'TTC', $ttc / (float) $cmd->multicurrency_tx, 0, -1, 0, '', 0, 0, null, 0, '', array(), 100, 0, null, $ttc);
+				} else {
+					$r = $dep->addline('(DEPOSIT) (100%) - '.$cmd->ref, 0, 1, $key, 0, 0, 0, 0, '', '', 0, 0, 0, 'TTC', $ttc, 0);
+				}
 				if ($r <= 0) {
 					throw new Exception('előlegsor: '.$dep->error);
 				}
@@ -320,6 +331,10 @@ class WebshopSyncEvents
 		try {
 			$expId = $this->createShipment($cmd, $e, $shipTs, $user);
 			$inv = new Facture($this->db);
+			// createFromOrder() copies the currency amounts of the lines but not the currency of the invoice itself
+			$inv->fk_multicurrency = $cmd->fk_multicurrency;
+			$inv->multicurrency_code = $cmd->multicurrency_code;
+			$inv->multicurrency_tx = $cmd->multicurrency_tx;
 			if ($inv->createFromOrder($cmd, $user) <= 0) {
 				throw new Exception('számla: '.$inv->error.' '.implode(', ', (array) $inv->errors));
 			}
@@ -469,15 +484,34 @@ class WebshopSyncEvents
 		require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 		$pm = (string) ($e['payment_module'] ?? '');
 		$map = WebshopSyncOrders::PAYMENT_MAP[$pm] ?? null;
-		$account = $pm === 'kplevbarionpayment' ? getDolGlobalInt('WEBSHOPSYNC_BANK_BARION') : getDolGlobalInt('WEBSHOPSYNC_BANK_HUF', 1);
+		global $conf;
+		$cur = $inv->multicurrency_code ?: $conf->currency;
+		$foreign = $cur !== $conf->currency;
+		// Bank account by payment mode and currency: Barion -> WEBSHOPSYNC_BANK_BARION_<CUR> (HUF: also WEBSHOPSYNC_BANK_BARION),
+		// transfer -> WEBSHOPSYNC_BANK_<CUR> (default OTP-HUF 1, OTP-EUR 2)
+		if ($pm === 'kplevbarionpayment') {
+			$account = getDolGlobalInt('WEBSHOPSYNC_BANK_BARION_'.$cur, $cur === 'HUF' ? getDolGlobalInt('WEBSHOPSYNC_BANK_BARION') : 0);
+		} else {
+			$account = getDolGlobalInt('WEBSHOPSYNC_BANK_'.$cur, array('HUF' => 1, 'EUR' => 2)[$cur] ?? 0);
+		}
 		if ($account <= 0) {
-			throw new Exception('nincs beállítva pénzforgalmi számla ehhez a fizetési módhoz ('.$pm.')');
+			throw new Exception('nincs beállítva '.$cur.' pénzforgalmi számla ehhez a fizetési módhoz ('.$pm.')');
+		}
+		$acc = $this->db->getRow('SELECT currency_code FROM '.$this->db->prefix().'bank_account WHERE rowid = '.((int) $account));
+		if (!$acc || (string) $acc->currency_code !== $cur) {
+			throw new Exception('a(z) #'.$account.' pénzforgalmi számla pénzneme nem '.$cur);
 		}
 		$res = $this->db->query('SELECT id FROM '.$this->db->prefix()."c_paiement WHERE code = '".$this->db->escape($map ? $map['mode'] : 'VIR')."' AND active = 1");
 		$o = $res ? $this->db->fetch_object($res) : null;
 		$p = new Paiement($this->db);
 		$p->datepaye = $payTs;
-		$p->amounts = array($inv->id => price2num($inv->total_ttc - $inv->getSommePaiement() - $inv->getSumCreditNotesUsed() - $inv->getSumDepositsUsed(), 'MT'));
+		if ($foreign) {
+			$p->multicurrency_amounts = array($inv->id => price2num($inv->getRemainToPay(1), 'MT'));	// in the invoice currency; HUF from the invoice rate
+			$p->multicurrency_code = array($inv->id => $cur);
+			$p->multicurrency_tx = array($inv->id => (float) $inv->multicurrency_tx);
+		} else {
+			$p->amounts = array($inv->id => price2num($inv->getRemainToPay(0), 'MT'));
+		}
 		$p->paiementid = $o ? (int) $o->id : 0;
 		$p->num_payment = dol_trunc((string) ($e['transaction_id'] ?? ''), 50, 'right', 'UTF-8', 1);
 		$p->note_private = 'Webshop: '.((string) ($e['reference'] ?? '')).' ('.((string) ($e['payment_date_source'] ?? '')).')';
