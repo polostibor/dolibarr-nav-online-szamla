@@ -212,8 +212,12 @@ Az élesítés napján (`NAVONLINE_GOLIVE_DATE`):
 - [ ] Minden pénzforgalmi számla valós nyitóegyenlege az élesítés napjára: bankszámlák a kivonatból, pénztár, és a Barion-egyenlegek pénznemenként a Barion felületéről.
 - [ ] A NAV kimenő adatszolgáltatás átállítása éles környezetre (`NAVONLINE_ENVIRONMENT`), még az első számla előtt.
 - [ ] Webshop: a Dolibarrban a többi feladat bekapcsolása (vevőcsoportok, rendelések, rendelésállapotok, bizonylatok, készlet).
+- [ ] Az élesítés előtt leadott, de addig ki nem szállított rendelések: rendelésenként vagy kézi átvétel a Dolibarrba (onnan szállítják és számlázzák), vagy szállítás az előző rendszerből és levonás a nyitó leltárból. A készletküldés bekapcsolása előtt kell eldönteni.
+- [ ] Az első bizonylat próbarendelésen menjen ki (levél, PDF-melléklet, letöltés a fiókban), csak utána a vevők rendelésein.
 - [ ] Az előző rendszer számlaküldésének kikapcsolása (abban a rendszerben).
 - [ ] Az első napokban a Webshop összekötő *Napló* lapjának és a NAV-beküldések állapotának figyelése.
+- [ ] Az első készletküldés után a bolti készletnapló: a még át nem vett rendelések levonása csak az `orders_imported_up_to` utáni rendelésekre jusson.
+- [ ] Később: az előző rendszer szinkronfeladatainak kikapcsolása, ha az előző rendszerben leadott rendelések lezárultak. A boltban a szinkronmodul bekapcsolva marad, mert a dolisync készletírása annak zárját használja.
 
 ---
 
@@ -406,5 +410,9 @@ On the go-live date (`NAVONLINE_GOLIVE_DATE`):
 - [ ] Real opening balance of every bank account on the go-live date: bank accounts from the statements, the cash desk, and the Barion balances per currency from the Barion interface.
 - [ ] Switch NAV outgoing reporting to production (`NAVONLINE_ENVIRONMENT`) before the first invoice.
 - [ ] Webshop: in Dolibarr switch on the other jobs (customer groups, orders, order states, documents, stock).
+- [ ] Orders placed before going live but not shipped by then: per order either take it over into Dolibarr by hand (shipped and invoiced from there) or ship it from the previous system and deduct it from the opening inventory. Decide before switching on the stock push.
+- [ ] Send the first document on a test order (e-mail, PDF attachment, download in the account), only then on customers' orders.
 - [ ] Switch off the invoice e-mails of the previous system (in that system).
 - [ ] In the first days, watch the Webshop connector's *Log* tab and the state of the NAV submissions.
+- [ ] After the first stock push, check the shop's stock log: only the orders after `orders_imported_up_to` should be deducted as not yet imported.
+- [ ] Later: switch off the previous system's sync tasks once the orders placed there are closed. The sync module stays enabled in the shop, because the dolisync stock writing uses its lock.
