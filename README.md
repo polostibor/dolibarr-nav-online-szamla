@@ -181,6 +181,7 @@ A `webshopsync` modul a Dolibarr oldalán futtatja a webshop-kapcsolatot. Az üt
 - **Alapállapot:** minden feladat kikapcsolva, a próbafuttatás bekapcsolva (csak olvas és jelent). A *Futtatás most* gomb is tartja az 5 perces minimumot.
 - **Rendelések:** minden új webshoprendelés véglegesített vevői megrendelés lesz (partnerpárosítás vagy új partner, bruttó alapú sorok, a bolti kedvezmény-százalékkal). Hiba esetén a rendelés a következő futásnál újra próbálkozik.
 - **Rendelésállapotok:** fizetésnél 100%-os előlegszámla (teljesítés: a pénz beérkezésének napja; ha a szállítás ugyanarra a napra esik, nincs előleg, csak egy számla). Szállításnál szállítólevél (GLS-csomagszámokkal, készletcsökkenéssel) és számla a megrendelésből, az előleg levonásával. Törlésnél lemondás, ha még nincs bizonylat. Jóváírás csak kézzel.
+- **Bizonylatok:** a webshopos megrendelés előlegszámlája, számlája, jóváírása és szállítólevele PDF-ben a boltba kerül (ha hiányzik, a saját sablonjával elkészül), és a bolt küldi el e-mailben (szállítólevelet soha). Futásonként legfeljebb 5 bizonylat, hiba esetén a következő futás újrapróbálja.
 - **Napló:** a modul *Napló* lapján, futásonként és feladatonként.
 
 ### Élesítés előtt
@@ -351,6 +352,7 @@ The `webshopsync` module runs the webshop connection on the Dolibarr side. The s
 - **Default state:** every job is off and dry run is on (read and report only). *Run now* also keeps the 5-minute minimum.
 - **Orders:** every new webshop order becomes a validated customer order (partner matched or created, lines on gross basis, with the shop discount percent). A failed order is retried by the next run.
 - **Order states:** payment → 100% deposit invoice (tax point: the day the money arrived; shipped the same day → no deposit, one invoice). Shipping → delivery note (GLS parcel numbers, stock decrease) and the invoice from the order, deposit deducted. Cancel → order cancelled if no document exists yet. Credit notes by hand only.
+- **Documents:** the deposit invoice, invoice, credit note and delivery note of a webshop order go to the shop as PDF (generated with their own template if missing), and the shop e-mails them (never the delivery note). At most 5 per run; an error is retried by the next run.
 - **Log:** on the module's *Log* tab, per run and per job.
 
 ### Before going live

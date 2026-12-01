@@ -405,7 +405,31 @@ class WebshopSync
 	 */
 	private function jobDocuments($dry)
 	{
-		return $this->notYet('documents');
+		require_once __DIR__.'/webshopsyncdocuments.class.php';
+		$docs = new WebshopSyncDocuments($this->db, $this->runId);
+		$pending = $docs->pending();
+		$max = max(1, min(8, getDolGlobalInt('WEBSHOPSYNC_DOCUMENTS_PER_RUN', 5)));
+		if ($dry) {
+			foreach ($pending as $d) {
+				webshopsyncLog($this->db, 'documents', 'info', '[próba] '.$d['ref'].' ('.$d['element'].', '.$d['date'].', '.$d['total'].' '.$d['currency'].') → bolt, rendelés '.$d['id_order'].'; PDF '.(is_readable($docs->pdfPath($d)) ? 'megvan' : 'elkészülne'), $this->runId, (string) $d['id_order']);
+			}
+			webshopsyncLog($this->db, 'documents', 'info', '[próba] '.count($pending).' bizonylat várna átadásra (futásonként legfeljebb '.$max.')', $this->runId);
+			return count($pending);
+		}
+		$n = 0;
+		foreach (array_slice($pending, 0, $max) as $d) {
+			$body = $docs->payload($d);
+			if (isset($body['error'])) {
+				$docs->remember($d, false, $body['error']);
+				continue;
+			}
+			$r = $this->client->request('POST', 'document', array(), $body);
+			$docs->remember($d, $r, $r === false ? implode('; ', $this->client->errors) : '');
+			$n++;
+		}
+		$left = count($pending) - $n;
+		webshopsyncLog($this->db, 'documents', $docs->stat['error'] ? 'warning' : 'info', $docs->stat['sent'].' bizonylat átadva, '.$docs->stat['error'].' hiba'.($left > 0 ? ', '.$left.' a következő futásra marad' : ''), $this->runId);
+		return $n;
 	}
 
 	/**
