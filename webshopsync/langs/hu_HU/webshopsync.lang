@@ -53,3 +53,6 @@ WebshopSyncJob = Feladat
 WebshopSyncRemote = Webshop-azonosító
 WebshopSyncRunId = Futás
 WebshopSyncOrdersLiveNotYet = A rendelések éles átvétele még nincs elkészítve: kapcsold be a próbafuttatást (addig a feladat csak tervez).
+WebshopSyncPriceWaiting = Jóváhagyásra váró árváltozások (20% felett)
+WebshopSyncPriceApprove = Jóváhagyás és küldés
+WebshopSyncPriceApproved = A(z) %s árváltozása jóváhagyva, a következő futás elküldi.

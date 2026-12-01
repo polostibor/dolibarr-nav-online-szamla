@@ -451,7 +451,30 @@ class WebshopSync
 	 */
 	private function jobPrices($dry)
 	{
-		return $this->notYet('prices');
+		require_once __DIR__.'/webshopsyncprices.class.php';
+		$pr = new WebshopSyncPrices($this->db, $this->runId);
+		$plan = $pr->plan($dry);
+		foreach ($plan['invalid'] as $ref => $why) {
+			webshopsyncLog($this->db, 'prices', 'error', $ref.': nem küldhető ('.$why.')', $this->runId, $ref);
+		}
+		foreach ($plan['waiting'] as $ref => $why) {
+			webshopsyncLog($this->db, 'prices', 'warning', ($dry ? '[próba] ' : '').$ref.': 20% feletti változás, jóváhagyásra vár – '.$why, $this->runId, $ref);
+		}
+		if ($dry) {
+			webshopsyncLog($this->db, 'prices', 'info', '[próba] '.count($plan['items']).' cikk ára menne a boltba ('.implode(', ', array_slice($plan['refs'], 0, 20)).(count($plan['refs']) > 20 ? ', …' : '').'), '.count($plan['waiting']).' jóváhagyásra vár, '.count($plan['invalid']).' hibás', $this->runId);
+			return count($plan['items']);
+		}
+		foreach (array_chunk($plan['items'], 100) as $chunk) {
+			$r = $this->client->request('POST', 'prices', array(), array('currency' => 'HUF', 'items' => $chunk));
+			if ($r === false) {
+				webshopsyncLog($this->db, 'prices', $this->client->httpCode === 403 ? 'warning' : 'error', 'prices: '.implode('; ', $this->client->errors).($this->client->httpCode === 403 ? ' (a boltban az árak fogadása nincs bekapcsolva?)' : ''), $this->runId);
+				return $this->client->httpCode === 403 ? 0 : -1;
+			}
+			$pr->remember($chunk, $r);
+		}
+		$s = $pr->stat;
+		webshopsyncLog($this->db, 'prices', $s['error'] || $plan['waiting'] ? 'warning' : 'info', count($plan['items']).' cikk elküldve: '.$s['updated'].' módosult, '.$s['unchanged'].' változatlan, '.$s['error'].' elutasítva; '.count($plan['waiting']).' jóváhagyásra vár', $this->runId);
+		return count($plan['items']);
 	}
 
 	/**

@@ -182,6 +182,7 @@ A `webshopsync` modul a Dolibarr oldalán futtatja a webshop-kapcsolatot. Az üt
 - **Rendelések:** minden új webshoprendelés véglegesített vevői megrendelés lesz (partnerpárosítás vagy új partner, bruttó alapú sorok, a bolti kedvezmény-százalékkal). Hiba esetén a rendelés a következő futásnál újra próbálkozik.
 - **Rendelésállapotok:** fizetésnél 100%-os előlegszámla (teljesítés: a pénz beérkezésének napja; ha a szállítás ugyanarra a napra esik, nincs előleg, csak egy számla). Szállításnál szállítólevél (GLS-csomagszámokkal, készletcsökkenéssel) és számla a megrendelésből, az előleg levonásával. Törlésnél lemondás, ha még nincs bizonylat. Jóváírás csak kézzel.
 - **Bizonylatok:** a webshopos megrendelés előlegszámlája, számlája, jóváírása és szállítólevele PDF-ben a boltba kerül (ha hiányzik, a saját sablonjával elkészül), és a bolt küldi el e-mailben (szállítólevelet soha). Futásonként legfeljebb 5 bizonylat, hiba esetén a következő futás újrapróbálja.
+- **Árak:** a három árszinten árazott termékek HUF nettó árai (Listaár, Üzleti partner, Viszonteladó) a boltba, csak a változottak (először mind). A 20%-nál nagyobb változás a beállítóoldalon jóváhagyásra vár (Geizhals), 50% felett megerősítéssel megy. Hibás sorrendű ár nem megy át.
 - **Napló:** a modul *Napló* lapján, futásonként és feladatonként.
 
 ### Élesítés előtt
@@ -353,6 +354,7 @@ The `webshopsync` module runs the webshop connection on the Dolibarr side. The s
 - **Orders:** every new webshop order becomes a validated customer order (partner matched or created, lines on gross basis, with the shop discount percent). A failed order is retried by the next run.
 - **Order states:** payment → 100% deposit invoice (tax point: the day the money arrived; shipped the same day → no deposit, one invoice). Shipping → delivery note (GLS parcel numbers, stock decrease) and the invoice from the order, deposit deducted. Cancel → order cancelled if no document exists yet. Credit notes by hand only.
 - **Documents:** the deposit invoice, invoice, credit note and delivery note of a webshop order go to the shop as PDF (generated with their own template if missing), and the shop e-mails them (never the delivery note). At most 5 per run; an error is retried by the next run.
+- **Prices:** HUF net prices (list, business partner, reseller) of the products priced on all three levels go to the shop, only the changed ones (all of them the first time). A change above 20% waits for approval on the setup page (Geizhals), above 50% it is sent with confirmation. A price in the wrong order is not sent.
 - **Log:** on the module's *Log* tab, per run and per job.
 
 ### Before going live

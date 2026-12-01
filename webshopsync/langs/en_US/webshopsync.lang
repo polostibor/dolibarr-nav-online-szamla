@@ -53,3 +53,6 @@ WebshopSyncJob = Job
 WebshopSyncRemote = Webshop id
 WebshopSyncRunId = Run
 WebshopSyncOrdersLiveNotYet = Live order import is not built yet: switch dry run on (until then the job only plans).
+WebshopSyncPriceWaiting = Price changes waiting for approval (above 20%)
+WebshopSyncPriceApprove = Approve and send
+WebshopSyncPriceApproved = Price change of %s approved, the next run sends it.

@@ -97,6 +97,16 @@ if ($action == 'testconnection') {
 		}, $client->errors), 'errors');
 	}
 }
+if ($action == 'approveprice') {
+	require_once __DIR__.'/../class/webshopsyncprices.class.php';
+	$ref = GETPOST('ref', 'alphanohtml');
+	$pr = new WebshopSyncPrices($db);
+	if ($pr->approve($ref)) {
+		setEventMessages($langs->trans('WebshopSyncPriceApproved', dol_escape_htmltag($ref)), null, 'mesgs');
+	} else {
+		setEventMessages($langs->trans('Error'), null, 'errors');
+	}
+}
 if ($action == 'runnow') {
 	$sync = new WebshopSync($db);
 	$r = $sync->run(true);
@@ -138,6 +148,19 @@ print '<div class="tabsAction">';
 print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?action=testconnection&token='.newToken().'">'.$langs->trans('WebshopSyncTestConnection').'</a>';
 print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?action=runnow&token='.newToken().'">'.$langs->trans('WebshopSyncRunNow').'</a>';
 print '</div>';
+
+// Price changes above 20% waiting for approval (Geizhals must be told in advance)
+require_once __DIR__.'/../class/webshopsyncprices.class.php';
+$waiting = (new WebshopSyncPrices($db))->waitingList();
+if ($waiting) {
+	print load_fiche_titre($langs->trans('WebshopSyncPriceWaiting'), '', '');
+	print '<table class="noborder centpercent"><tr class="liste_titre"><td>'.$langs->trans('Ref').'</td><td>'.$langs->trans('Description').'</td><td></td></tr>';
+	foreach ($waiting as $w) {
+		print '<tr class="oddeven"><td>'.dol_escape_htmltag($w['ref']).'</td><td>'.dol_escape_htmltag($w['note']).'</td>';
+		print '<td class="right"><a class="butAction small" href="'.$_SERVER['PHP_SELF'].'?action=approveprice&ref='.urlencode($w['ref']).'&token='.newToken().'">'.$langs->trans('WebshopSyncPriceApprove').'</a></td></tr>';
+	}
+	print '</table><br>';
+}
 
 print $formSetup->generateOutput(true);
 
