@@ -12,6 +12,7 @@ CREATE TABLE llx_webshopsync_link (
 	fk_object      integer NULL,
 	status         smallint DEFAULT 0 NOT NULL,
 	note           varchar(255) NULL,
+	data           text NULL,
 	datec          datetime NULL,
 	tms            timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=innodb;

@@ -340,7 +340,61 @@ class WebshopSync
 	 */
 	private function jobEvents($dry)
 	{
-		return $this->notYet('events');
+		global $langs, $user;
+
+		require_once __DIR__.'/webshopsyncevents.class.php';
+		$ev = new WebshopSyncEvents($this->db, $this->runId);
+		$after = (int) webshopsyncGetState($this->db, 'events_after_id', '0');
+		$pages = max(1, min(5, getDolGlobalInt('WEBSHOPSYNC_EVENTS_PAGES', 2)));
+		$read = 0;
+		for ($i = 0; $i < $pages; $i++) {
+			$r = $this->client->request('GET', 'events', array('after_id' => (string) $after, 'limit' => '200'));
+			if ($r === false) {
+				webshopsyncLog($this->db, 'events', 'error', 'events: '.implode('; ', array_map(array($langs, 'transnoentities'), $this->client->errors)), $this->runId);
+				return -1;
+			}
+			$events = (array) $r['events'];
+			$read += count($events);
+			if ($dry) {
+				foreach ($events as $e) {
+					if (($e['kind'] ?? 'other') === 'other') {
+						continue;
+					}
+					$link = (new WebshopSyncOrders($this->db))->findLink('order', (string) ((int) $e['id_order']));
+					$state = !$link ? 'a rendelés nincs a Dolibarrban' : ((int) $link->status === WebshopSyncOrders::LINK_IMPORTED ? 'megrendelés #'.$link->fk_object : 'a rendelés átvétele nem sikerült / kihagyva');
+					$what = array('paid' => 'előlegszámla (vagy azonos napi szállításnál egy számla)', 'shipped' => 'szállítólevél + számla', 'canceled' => 'lemondás', 'refunded' => 'kézi jóváírás', 'delivered' => 'nincs teendő')[$e['kind']] ?? '';
+					webshopsyncLog($this->db, 'events', 'info', '[próba] '.$e['reference'].' '.$e['kind'].' ('.$e['date_add'].($e['kind'] === 'paid' ? ', fizetés '.($e['payment_date'] ?? '?') : '').') → '.$what.'; '.$state, $this->runId, (string) $e['id_order']);
+				}
+			} else {
+				$ev->queue($events);
+				$after = (int) ($r['next_after_id'] ?? $after);
+				webshopsyncSetState($this->db, 'events_after_id', (string) $after);
+			}
+			if (empty($r['has_more'])) {
+				break;
+			}
+			if ($dry) {
+				$after = (int) ($r['next_after_id'] ?? $after);
+			}
+		}
+		if ($dry) {
+			webshopsyncLog($this->db, 'events', 'info', '[próba] '.$read.' esemény olvasva (a kurzor nem lépett)', $this->runId);
+			return $read;
+		}
+
+		$n = $ev->process($user);
+		if ($ev->links && getDolGlobalString('WEBSHOPSYNC_LINK_PUSH', '1') !== '0') {
+			foreach (array_chunk($ev->links, 50) as $chunk) {
+				$r = $this->client->request('POST', 'link', array(), array('links' => $chunk));
+				if ($r === false) {
+					webshopsyncLog($this->db, 'events', 'warning', 'link: '.implode('; ', $this->client->errors), $this->runId);
+				}
+			}
+		}
+		$s = $ev->stat;
+		webshopsyncLog($this->db, 'events', $s['error'] ? 'warning' : 'info', $read.' esemény olvasva, '.$n.' feldolgozva: '.$s['deposit'].' előlegszámla, '.$s['shipment'].' szállítás + számla, '.$s['canceled'].' lemondás, '.$s['waiting'].' várakozó fizetés, '.$s['ignored'].' nem átvett rendeléshez, '.$s['error'].' hiba (kurzor: '.$after.')', $this->runId);
+
+		return $n;
 	}
 
 	/**

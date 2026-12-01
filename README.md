@@ -179,6 +179,8 @@ A `webshopsync` modul a Dolibarr oldalán futtatja a webshop-kapcsolatot. Az üt
 - **Aláírás:** minden kérésben `X-Dolisync-Timestamp`, `X-Dolisync-Nonce` és `X-Dolisync-Signature` fejléc van. Az aláírás HMAC-SHA256 a kulccsal: `időbélyeg ⏎ nonce ⏎ METÓDUS ⏎ útvonal?lekérdezés ⏎ törzs`.
 - **Futás:** zárral véd az egyidejű futás ellen, és ellenőrzi a kapcsolatot (`health`). Utána a bekapcsolt feladatok ebben a sorrendben futnak: vevőcsoportok, rendelések, állapotok, bizonylatok, készlet, árak.
 - **Alapállapot:** minden feladat kikapcsolva, a próbafuttatás bekapcsolva (csak olvas és jelent). A *Futtatás most* gomb is tartja az 5 perces minimumot.
+- **Rendelések:** minden új webshoprendelés véglegesített vevői megrendelés lesz (partnerpárosítás vagy új partner, bruttó alapú sorok, a bolti kedvezmény-százalékkal). Hiba esetén a rendelés a következő futásnál újra próbálkozik.
+- **Rendelésállapotok:** fizetésnél 100%-os előlegszámla (teljesítés: a pénz beérkezésének napja; ha a szállítás ugyanarra a napra esik, nincs előleg, csak egy számla). Szállításnál szállítólevél (GLS-csomagszámokkal, készletcsökkenéssel) és számla a megrendelésből, az előleg levonásával. Törlésnél lemondás, ha még nincs bizonylat. Jóváírás csak kézzel.
 - **Napló:** a modul *Napló* lapján, futásonként és feladatonként.
 
 ### Élesítés előtt
@@ -347,6 +349,8 @@ The `webshopsync` module runs the webshop connection on the Dolibarr side. The s
 - **Signature:** every request carries `X-Dolisync-Timestamp`, `X-Dolisync-Nonce` and `X-Dolisync-Signature`. The signature is HMAC-SHA256 with the key over `timestamp ⏎ nonce ⏎ METHOD ⏎ path?query ⏎ body`.
 - **Run:** a lock prevents concurrent runs, and a connection check (`health`) comes first. Then the jobs that are switched on run in this order: customer groups, orders, order states, documents, stock, prices.
 - **Default state:** every job is off and dry run is on (read and report only). *Run now* also keeps the 5-minute minimum.
+- **Orders:** every new webshop order becomes a validated customer order (partner matched or created, lines on gross basis, with the shop discount percent). A failed order is retried by the next run.
+- **Order states:** payment → 100% deposit invoice (tax point: the day the money arrived; shipped the same day → no deposit, one invoice). Shipping → delivery note (GLS parcel numbers, stock decrease) and the invoice from the order, deposit deducted. Cancel → order cancelled if no document exists yet. Credit notes by hand only.
 - **Log:** on the module's *Log* tab, per run and per job.
 
 ### Before going live
