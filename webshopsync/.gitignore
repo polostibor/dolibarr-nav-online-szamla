@@ -1,0 +1,3 @@
+/config/credentials.php
+/config/credentials.*.php
+*.log

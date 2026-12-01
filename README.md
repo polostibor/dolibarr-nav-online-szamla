@@ -6,12 +6,13 @@
 
 ## Magyar
 
-Ez a tároló a Dolibarr `htdocs/custom` mappájának tartalma. Két modult tartalmaz:
+Ez a tároló a Dolibarr `htdocs/custom` mappájának tartalma. Három modult tartalmaz:
 
 | Modul | Mappa | Leírás |
 |---|---|---|
 | **NavOnline** (500120) | `navonline/` | NAV Online Számla 3.0 adatszolgáltatás: számla-XML előállítása és XSD-ellenőrzése, beküldés és státuszlekérdezés, bejövő számlák lekérdezése, MNB-árfolyamok, VIES/OSS, magyar PDF-sablonok (számla, ajánlat, rendelés, díjbekérő, szállítólevél, bevételezés stb.). |
 | **Mentes** (500121) | `mentes/` | Kijelentkezéskor elindít egy Windows ütemezett feladatot (alapból `Dolibarr mentes`), amely a biztonsági mentést végzi. |
+| **Webshop összekötő** (500123) | `webshopsync/` | PrestaShop webshop ↔ Dolibarr: rendelések, bizonylatok, készlet és árak a bolti `dolisync` modulon keresztül (fejlesztés alatt). |
 
 ### Követelmények
 
@@ -168,6 +169,17 @@ A termékkártya *db/raklap* és *Raklapkedvezmény (%)* mezőjével megadható 
 - Kézzel megadott kedvezményt (és a vevő alapértelmezett kedvezményét) nem írja felül.
 - Ha a sor mennyisége később egy raklap alá csökken, a raklapkedvezménnyel egyező kedvezményt leveszi.
 - Fix euróárra (Export ár (EUR), vevői euróár) nem vonatkozik.
+- A webshopból érkező megrendelésre és a belőle készült számlákra (forrás: `webshopsync`) sem vonatkozik: ott a bolt döntött a kedvezményről, és a sor úgy jön át, ahogy a boltban van.
+
+### Webshop összekötő
+
+A `webshopsync` modul a Dolibarr oldalán futtatja a webshop-kapcsolatot. Az ütemezett feladat (`WebshopSyncRun`, Beállítások → Ütemezett feladatok) 5 percenként fut, ennél sűrűbben nem, és egyszerre egy kérést küld a bolti `dolisync` modulnak.
+
+- **Beállítás:** a végpont címe a modul beállítóoldalán van. A közös kulcs a `webshopsync/config/credentials.php` fájlban van: a `credentials.php.example` másolata, kézzel kell kitölteni, nem kerül gitbe. Ugyanez a kulcs kerül a bolti modulba. Helyben a `Saját tanúsítványkiadó (CA) fájl` mezőbe a Laragon tanúsítványa írható, így a HTTPS-ellenőrzés bekapcsolva maradhat.
+- **Aláírás:** minden kérésben `X-Dolisync-Timestamp`, `X-Dolisync-Nonce` és `X-Dolisync-Signature` fejléc van. Az aláírás HMAC-SHA256 a kulccsal: `időbélyeg ⏎ nonce ⏎ METÓDUS ⏎ útvonal?lekérdezés ⏎ törzs`.
+- **Futás:** zárral véd az egyidejű futás ellen, és ellenőrzi a kapcsolatot (`health`). Utána a bekapcsolt feladatok ebben a sorrendben futnak: vevőcsoportok, rendelések, állapotok, bizonylatok, készlet, árak.
+- **Alapállapot:** minden feladat kikapcsolva, a próbafuttatás bekapcsolva (csak olvas és jelent). A *Futtatás most* gomb is tartja az 5 perces minimumot.
+- **Napló:** a modul *Napló* lapján, futásonként és feladatonként.
 
 ### Élesítés előtt
 
@@ -181,12 +193,13 @@ A termékkártya *db/raklap* és *Raklapkedvezmény (%)* mezőjével megadható 
 
 ## English
 
-This repository holds the contents of Dolibarr's `htdocs/custom` folder. It contains two modules:
+This repository holds the contents of Dolibarr's `htdocs/custom` folder. It contains three modules:
 
 | Module | Folder | Description |
 |---|---|---|
 | **NavOnline** (500120) | `navonline/` | Hungarian NAV Online Invoice 3.0 reporting: builds the invoice XML and validates it against the XSD schemas, sends invoices and queries their status, queries inbound invoices, downloads MNB exchange rates, handles VIES/OSS, and provides Hungarian PDF templates (invoice, proposal, order, pro forma, delivery note, reception, etc.). |
 | **Mentes** (500121) | `mentes/` | Starts a Windows scheduled task (default name `Dolibarr mentes`) at user logout to run the backup. |
+| **Webshop connector** (500123) | `webshopsync/` | PrestaShop webshop ↔ Dolibarr: orders, documents, stock and prices through the shop's `dolisync` module (in development). |
 
 ### Requirements
 
@@ -324,6 +337,17 @@ The *db/raklap* (units per pallet) and *Raklapkedvezmény (%)* (pallet discount)
 - A discount entered by hand (and the customer's default discount) is not overwritten.
 - When the line quantity later drops below a pallet, a discount equal to the pallet discount is removed.
 - It does not apply to a fixed EUR price (Export ár (EUR), customer EUR price).
+- It does not apply to an order from the webshop and the invoices made from it (source `webshopsync`) either: the shop already decided the discount, and the line comes over as it is in the shop.
+
+### Webshop connector
+
+The `webshopsync` module runs the webshop connection on the Dolibarr side. The scheduled job (`WebshopSyncRun`, Setup → Scheduled jobs) runs every 5 minutes, never more often, and sends one request at a time to the shop's `dolisync` module.
+
+- **Setup:** the endpoint address is on the module's setup page. The shared key is in `webshopsync/config/credentials.php`: a copy of `credentials.php.example`, filled in by hand and never committed. The same key goes into the shop module. Locally, the Laragon certificate can be set as *Own certificate authority (CA) file*, so HTTPS verification stays on.
+- **Signature:** every request carries `X-Dolisync-Timestamp`, `X-Dolisync-Nonce` and `X-Dolisync-Signature`. The signature is HMAC-SHA256 with the key over `timestamp ⏎ nonce ⏎ METHOD ⏎ path?query ⏎ body`.
+- **Run:** a lock prevents concurrent runs, and a connection check (`health`) comes first. Then the jobs that are switched on run in this order: customer groups, orders, order states, documents, stock, prices.
+- **Default state:** every job is off and dry run is on (read and report only). *Run now* also keeps the 5-minute minimum.
+- **Log:** on the module's *Log* tab, per run and per job.
 
 ### Before going live
 

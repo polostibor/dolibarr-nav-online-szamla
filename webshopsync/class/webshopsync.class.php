@@ -1,0 +1,389 @@
+<?php
+/* Copyright (C) 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * \file    htdocs/custom/webshopsync/class/webshopsync.class.php
+ * \ingroup webshopsync
+ * \brief   One run of the webshop connector (scheduled job WebshopSyncRun, every 5 minutes).
+ *
+ * A run: lock (one run at a time) -> at least WEBSHOPSYNC_MIN_INTERVAL seconds since the previous run -> health ->
+ * the switched-on jobs in a fixed order (WEBSHOPSYNC_JOBS: customers, orders, events, documents, stock, prices), so a
+ * fresh order is already a reservation when the stock is sent. Requests are serial (the shop allows few MySQL
+ * connections). Dry run (default) reads and reports only.
+ */
+
+require_once __DIR__.'/../lib/webshopsync.lib.php';
+require_once __DIR__.'/webshopsyncclient.class.php';
+
+/**
+ * Webshop connector run
+ */
+class WebshopSync
+{
+	/** @var DoliDB */
+	public $db;
+
+	/** @var string Error message (scheduled job) */
+	public $error = '';
+
+	/** @var string[] Errors */
+	public $errors = array();
+
+	/** @var string Output (scheduled job) */
+	public $output = '';
+
+	/** @var string Id of the current run (log rows) */
+	public $runId = '';
+
+	/** @var WebshopSyncClient */
+	private $client;
+
+	/**
+	 * @param DoliDB $db Database handler
+	 */
+	public function __construct($db)
+	{
+		$this->db = $db;
+	}
+
+	/**
+	 * Entry point of the scheduled job.
+	 *
+	 * @return int 0 = OK, <0 = error (Dolibarr cron convention)
+	 */
+	public function doScheduledJob()
+	{
+		$res = $this->run(false);
+		return $res < 0 ? -1 : 0;
+	}
+
+	/**
+	 * One run.
+	 *
+	 * @param bool $manual Started from the setup page ("Futtatás most")
+	 * @return int 1 = ran, 0 = skipped (interval, lock, nothing to do), -1 = error
+	 */
+	public function run($manual = false)
+	{
+		global $conf, $langs;
+
+		$langs->load('webshopsync@webshopsync');
+		$this->runId = dol_print_date(dol_now(), '%Y%m%d%H%M%S').'-'.substr(bin2hex(random_bytes(3)), 0, 6);
+
+		if (!isModEnabled('webshopsync')) {
+			$this->output = 'module disabled';
+			return 0;
+		}
+
+		// Nothing more often than every 5 minutes, also for a manual run
+		$last = (int) webshopsyncGetState($this->db, 'run_started', '0');
+		$wait = WEBSHOPSYNC_MIN_INTERVAL - (dol_now() - $last);
+		if ($last > 0 && $wait > 0) {
+			$this->output = $langs->transnoentities('WebshopSyncTooSoon', (int) ceil($wait / 60));
+			$this->error = $this->output;
+			return 0;
+		}
+
+		// One run at a time (lock held by this DB connection, released at the end)
+		$lockName = 'webshopsync_run_'.((int) $conf->entity).'_'.webshopsyncShopId();
+		$res = $this->db->query("SELECT GET_LOCK('".$this->db->escape($lockName)."', 0) AS l");
+		$o = $res ? $this->db->fetch_object($res) : null;
+		if (!$o || (int) $o->l !== 1) {
+			$this->output = $langs->transnoentities('WebshopSyncLocked');
+			return 0;
+		}
+
+		try {
+			webshopsyncSetState($this->db, 'run_started', (string) dol_now());
+			$ret = $this->runLocked($manual);
+		} finally {
+			$this->db->query("SELECT RELEASE_LOCK('".$this->db->escape($lockName)."')");
+		}
+
+		return $ret;
+	}
+
+	/**
+	 * The run itself, inside the lock.
+	 *
+	 * @param bool $manual Manual run
+	 * @return int
+	 */
+	private function runLocked($manual)
+	{
+		global $langs;
+
+		$this->client = new WebshopSyncClient();
+		$dry = webshopsyncIsDryRun();
+		$summary = array();
+
+		$health = $this->client->health();
+		if ($health === false) {
+			$msg = $langs->transnoentities('WebshopSyncHealthFailed').': '.implode('; ', array_map(array($langs, 'transnoentities'), $this->client->errors));
+			webshopsyncLog($this->db, 'health', 'error', $msg, $this->runId);
+			$this->error = $msg;
+			$this->output = $msg;
+			$this->alertIfStale();
+			return -1;
+		}
+
+		$failed = 0;
+		foreach (WEBSHOPSYNC_JOBS as $job) {
+			if (!webshopsyncJobEnabled($job)) {
+				continue;
+			}
+			$method = 'job'.ucfirst($job);
+			$r = $this->$method($dry);
+			$summary[] = $job.': '.($r < 0 ? 'error' : $r);
+			if ($r < 0) {
+				$failed++;
+			}
+		}
+
+		$text = ($dry ? '[dry run] ' : '').($manual ? '[manual] ' : '').'health ok'.($summary ? '; '.implode('; ', $summary) : '; '.$langs->transnoentities('WebshopSyncNoJobEnabled'));
+		webshopsyncLog($this->db, 'run', $failed ? 'warning' : 'info', $text.' ('.$this->client->requestCount.' requests)', $this->runId);
+		if (!$failed) {
+			webshopsyncSetState($this->db, 'run_ok', (string) dol_now());
+		}
+		$this->output = $text;
+
+		return $failed ? -1 : 1;
+	}
+
+	/**
+	 * Alert e-mail when there was no successful run for WEBSHOPSYNC_ALERT_STALE_MINUTES (to be built with the jobs).
+	 *
+	 * @return void
+	 */
+	private function alertIfStale()
+	{
+		// Placeholder: the alert (NavOnline alert address) comes with the first live job.
+	}
+
+	/*
+	 * Jobs. Each returns the number of processed items, or -1. They are switched off until the matching dolisync
+	 * endpoint exists (alubox session, steps 1-5).
+	 */
+
+	/**
+	 * Customer group changes -> price group tag of the partner (shop is the master of the group membership).
+	 *
+	 * @param bool $dry Dry run
+	 * @return int
+	 */
+	private function jobCustomers($dry)
+	{
+		return $this->notYet('customers');
+	}
+
+	/**
+	 * New orders -> partner, contacts, validated customer order.
+	 *
+	 * @param bool $dry Dry run
+	 * @return int
+	 */
+	private function jobOrders($dry)
+	{
+		global $langs;
+
+		require_once __DIR__.'/webshopsyncorders.class.php';
+		if (!$dry) {
+			return $this->jobOrdersLive();
+		}
+		$orders = new WebshopSyncOrders($this->db);
+		$after = (int) webshopsyncGetState($this->db, 'orders_after_id', '0');
+		$pages = max(1, min(5, getDolGlobalInt('WEBSHOPSYNC_ORDERS_PAGES', 3)));
+		$count = 0;
+		$stat = array('create' => 0, 'error' => 0, 'already' => 0, 'before_cutover' => 0);
+		for ($i = 0; $i < $pages; $i++) {
+			$r = $this->client->request('GET', 'orders', array('after_id' => (string) $after, 'limit' => '50'));
+			if ($r === false) {
+				webshopsyncLog($this->db, 'orders', 'error', 'orders: '.implode('; ', array_map(array($langs, 'transnoentities'), $this->client->errors)), $this->runId);
+				return -1;
+			}
+			foreach ((array) $r['orders'] as $o) {
+				$plan = $orders->plan($o, true);	// dry run: evaluate orders before the cutover too (marked as a warning)
+				$stat[$plan['status']] = ($stat[$plan['status']] ?? 0) + 1;
+				$level = $plan['status'] === 'error' ? 'error' : ($plan['warnings'] ? 'warning' : 'info');
+				webshopsyncLog($this->db, 'orders', $level, '[próba] '.$orders->summary($o, $plan), $this->runId, (string) $o['id_order']);
+				$count++;
+			}
+			$after = (int) ($r['next_after_id'] ?? $after);
+			if (empty($r['has_more'])) {
+				break;
+			}
+		}
+		webshopsyncLog($this->db, 'orders', $stat['error'] ? 'warning' : 'info', '[próba] '.$count.' rendelés: '.$stat['create'].' átvehető, '.$stat['error'].' hibás, '.$stat['already'].' már átvett (a kurzor nem lépett: '.webshopsyncGetState($this->db, 'orders_after_id', '0').')', $this->runId);
+
+		return $count;
+	}
+
+	/**
+	 * Live order import: first the orders that failed before (ids=), then the new ones from the cursor. Each order in its
+	 * own transaction; the cursor moves on after every page (a failed order stays on the retry list, it does not block
+	 * the newer ones). At the end one batch "link" call tells the shop the Dolibarr refs / errors.
+	 *
+	 * @return int Processed orders, -1 on a request error
+	 */
+	private function jobOrdersLive()
+	{
+		global $langs, $user;
+
+		$orders = new WebshopSyncOrders($this->db);
+		$links = array();
+		$stat = array('created' => 0, 'error' => 0, 'skipped' => 0, 'already' => 0);
+		$handle = function (array $o, $retry) use ($orders, $user, &$links, &$stat) {
+			$id = (int) $o['id_order'];
+			if ((int) ($o['current_state']['id'] ?? 0) === 6) {
+				// Cancelled in the shop before it reached Dolibarr: nothing to reserve or invoice
+				$orders->saveLink('order', (string) $id, (string) $o['reference'], 'commande', 0, WebshopSyncOrders::LINK_SKIPPED, 'a boltban már törölt rendelés');
+				$stat['skipped']++;
+				return;
+			}
+			$plan = $orders->plan($o, $retry);
+			if ($plan['status'] === 'already') {
+				$stat['already']++;
+				return;
+			}
+			if ($plan['status'] === 'before_cutover') {
+				$stat['skipped']++;
+				webshopsyncLog($this->db, 'orders', 'info', $orders->summary($o, $plan), $this->runId, (string) $id);
+				return;
+			}
+			if ($plan['status'] === 'error') {
+				$orders->saveLink('order', (string) $id, (string) $o['reference'], 'commande', 0, WebshopSyncOrders::LINK_ERROR, dol_trunc(implode('; ', $plan['errors']), 250));
+				webshopsyncLog($this->db, 'orders', 'error', $orders->summary($o, $plan), $this->runId, (string) $id);
+				$links[] = array('id_order' => $id, 'dolibarr_order' => '', 'dolibarr_status' => 'error', 'message' => dol_trunc(implode('; ', $plan['errors']), 250, 'right', 'UTF-8', 1));
+				$stat['error']++;
+				return;
+			}
+			$fk = $orders->create($o, $plan, $user);
+			if ($fk > 0) {
+				$ref = (string) $this->db->getRow('SELECT ref FROM '.$this->db->prefix().'commande WHERE rowid = '.((int) $fk))->ref;
+				webshopsyncLog($this->db, 'orders', $plan['warnings'] ? 'warning' : 'info', $ref.' ← '.$orders->summary($o, $plan), $this->runId, (string) $id, 'commande', $fk);
+				$links[] = array('id_order' => $id, 'dolibarr_order' => $ref, 'dolibarr_status' => 'imported', 'message' => '');
+				$stat['created']++;
+			} else {
+				webshopsyncLog($this->db, 'orders', 'error', $o['reference'].': '.$orders->error, $this->runId, (string) $id);
+				$links[] = array('id_order' => $id, 'dolibarr_order' => '', 'dolibarr_status' => 'error', 'message' => dol_trunc($orders->error, 250, 'right', 'UTF-8', 1));
+				$stat['error']++;
+			}
+		};
+
+		// 1. Retry the failed ones (one request)
+		$failed = $orders->failedOrderIds(50);
+		if ($failed) {
+			$r = $this->client->request('GET', 'orders', array('ids' => implode(',', $failed)));
+			if ($r === false) {
+				webshopsyncLog($this->db, 'orders', 'error', 'orders (újrapróba): '.implode('; ', $this->client->errors), $this->runId);
+				return -1;
+			}
+			foreach ((array) $r['orders'] as $o) {
+				$handle($o, true);
+			}
+		}
+
+		// 2. New orders from the cursor
+		$after = (int) webshopsyncGetState($this->db, 'orders_after_id', '0');
+		$pages = max(1, min(5, getDolGlobalInt('WEBSHOPSYNC_ORDERS_PAGES', 3)));
+		for ($i = 0; $i < $pages; $i++) {
+			$r = $this->client->request('GET', 'orders', array('after_id' => (string) $after, 'limit' => '50'));
+			if ($r === false) {
+				webshopsyncLog($this->db, 'orders', 'error', 'orders: '.implode('; ', $this->client->errors), $this->runId);
+				break;
+			}
+			foreach ((array) $r['orders'] as $o) {
+				$handle($o, false);
+			}
+			$after = (int) ($r['next_after_id'] ?? $after);
+			webshopsyncSetState($this->db, 'orders_after_id', (string) $after);
+			if (empty($r['has_more'])) {
+				break;
+			}
+		}
+
+		// 3. Tell the shop (one batch call, ≤ 50 items per call)
+		if ($links && getDolGlobalString('WEBSHOPSYNC_LINK_PUSH', '1') !== '0') {
+			foreach (array_chunk($links, 50) as $chunk) {
+				$r = $this->client->request('POST', 'link', array(), array('links' => $chunk));
+				if ($r === false) {
+					webshopsyncLog($this->db, 'orders', 'warning', 'link: '.implode('; ', $this->client->errors), $this->runId);
+				} elseif (!empty($r['errors'])) {
+					webshopsyncLog($this->db, 'orders', 'warning', 'link: '.json_encode($r['errors']), $this->runId);
+				}
+			}
+		}
+		webshopsyncLog($this->db, 'orders', $stat['error'] ? 'warning' : 'info', $stat['created'].' megrendelés létrehozva, '.$stat['error'].' hibás, '.$stat['skipped'].' kihagyva, '.$stat['already'].' már átvett (kurzor: '.$after.')', $this->runId);
+
+		return $stat['created'] + $stat['error'];
+	}
+
+	/**
+	 * Order state events -> deposit invoice / delivery note + invoice / cancellation.
+	 *
+	 * @param bool $dry Dry run
+	 * @return int
+	 */
+	private function jobEvents($dry)
+	{
+		return $this->notYet('events');
+	}
+
+	/**
+	 * Document PDFs -> shop (the shop e-mails them).
+	 *
+	 * @param bool $dry Dry run
+	 * @return int
+	 */
+	private function jobDocuments($dry)
+	{
+		return $this->notYet('documents');
+	}
+
+	/**
+	 * Stock -> shop (only from the opening inventory 2027-01-01).
+	 *
+	 * @param bool $dry Dry run
+	 * @return int
+	 */
+	private function jobStock($dry)
+	{
+		return $this->notYet('stock');
+	}
+
+	/**
+	 * HUF net prices (levels 1-3) -> shop.
+	 *
+	 * @param bool $dry Dry run
+	 * @return int
+	 */
+	private function jobPrices($dry)
+	{
+		return $this->notYet('prices');
+	}
+
+	/**
+	 * @param string $job Job
+	 * @return int
+	 */
+	private function notYet($job)
+	{
+		global $langs;
+		webshopsyncLog($this->db, $job, 'warning', $langs->transnoentities('WebshopSyncJobNotYet'), $this->runId);
+		return 0;
+	}
+}

@@ -823,9 +823,12 @@ class InterfaceNavOnline extends DolibarrTriggers
 		if ($parentId <= 0 || $palletQty <= 0 || $disc <= 0) {
 			return 0;
 		}
-		$doc = $this->db->fetch_object($this->db->query('SELECT multicurrency_code, multicurrency_tx, fk_soc FROM '.$this->db->prefix().$parentTable.' WHERE rowid = '.$parentId));
+		$doc = $this->db->fetch_object($this->db->query('SELECT multicurrency_code, multicurrency_tx, fk_soc'.($parentTable !== 'propal' ? ', module_source' : '').' FROM '.$this->db->prefix().$parentTable.' WHERE rowid = '.$parentId));
 		if (!$doc) {
 			return 0;
+		}
+		if (($doc->module_source ?? '') === 'webshopsync') {
+			return 0;	// webshop order (and its invoices): the shop already decided the discount, the line carries it as sent
 		}
 		$tx = (float) $doc->multicurrency_tx > 0 ? (float) $doc->multicurrency_tx : 1.0;
 		if (strtoupper((string) $doc->multicurrency_code) === 'EUR' && navonlineFixedEurPrice($this->db, (int) $line->fk_product, (int) $doc->fk_soc) > 0) {
