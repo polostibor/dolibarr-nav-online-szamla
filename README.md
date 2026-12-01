@@ -204,13 +204,14 @@ Előkészítés (az élesítés előtt, egyszer):
 - [ ] `INVOICE_CAN_NEVER_BE_REMOVED` bekapcsolása, majd `php navonline/scripts/navonline_x01_backfill.php --info`: 0 számla pillanatkép nélkül.
 - [ ] A pénzforgalmi számlák nyitó sora az élesítés napjára, 0 összeggel (a valós egyenleg az élesítés napján kerül be).
 - [ ] Webshop: a bolti modul élesítése (kulcs, IP-engedélylista), kapcsolatpróba, az árak első köre (változatlan árak esetén mind „unchanged”), utána az automatikus árküldés.
+- [ ] Webshop, **legkésőbb az élesítés előtti napon**: a boltban a dolisync beállítóoldalán az „átállás élesítve” kapcsoló bekapcsolva (fordulónap: az élesítés napja 00:00). A kapcsoló csak élesít, a hatás magától a fordulónapkor indul: a bolt fogad készletet, az előző rendszer szinkronja nem ír többé készletet, és csak a fordulónap előtti rendeléseket adja át. Ha csak az élesítés napján reggel kerülne be, addig a 00:00 után leadott rendelések is az előző rendszerbe mennének.
 
 Az élesítés napján (`NAVONLINE_GOLIVE_DATE`):
 
 - [ ] Nyitó leltár az élesítés napjával az előző rendszer előző napi készletérték-exportjából (mennyiség és egységár), utána a beszerzési árak ugyanebből. Az előző rendszerben bevételezett áru nem kerül be még egyszer.
 - [ ] Minden pénzforgalmi számla valós nyitóegyenlege az élesítés napjára: bankszámlák a kivonatból, pénztár, és a Barion-egyenlegek pénznemenként a Barion felületéről.
 - [ ] A NAV kimenő adatszolgáltatás átállítása éles környezetre (`NAVONLINE_ENVIRONMENT`), még az első számla előtt.
-- [ ] Webshop: a Dolibarrban a többi feladat bekapcsolása (vevőcsoportok, rendelések, rendelésállapotok, bizonylatok, készlet). A boltban a dolisync beállítóoldalán az „átállás élesítve” kapcsoló: ettől fogad készletet a bolt, és az előző rendszer szinkronja nem ír többé készletet.
+- [ ] Webshop: a Dolibarrban a többi feladat bekapcsolása (vevőcsoportok, rendelések, rendelésállapotok, bizonylatok, készlet).
 - [ ] Az előző rendszer számlaküldésének kikapcsolása (abban a rendszerben).
 - [ ] Az első napokban a Webshop összekötő *Napló* lapjának és a NAV-beküldések állapotának figyelése.
 
@@ -397,12 +398,13 @@ Preparation (once, before going live):
 - [ ] Turn on `INVOICE_CAN_NEVER_BE_REMOVED`, then `php navonline/scripts/navonline_x01_backfill.php --info`: 0 invoices without a snapshot.
 - [ ] Opening line of every bank account on the go-live date, amount 0 (the real balance is entered on the go-live date).
 - [ ] Webshop: shop module live (key, IP allowlist), connection test, first price round (all "unchanged" when the prices agree), then the automatic price push.
+- [ ] Webshop, **at the latest the day before going live**: in the shop, the "cutover live" switch on the dolisync setup page switched on (cutover: the go-live date 00:00). The switch only arms it; the effect starts by itself at the cutover: the shop accepts the stock, the previous system's sync no longer writes stock and only hands over the orders placed before the cutover. Switched on only on the go-live morning, the orders placed after 00:00 would still go to the previous system.
 
 On the go-live date (`NAVONLINE_GOLIVE_DATE`):
 
 - [ ] Opening inventory dated the go-live date from the previous system's stock value export of the day before (quantity and unit cost), then the purchase prices from the same export. Goods received in the previous system are not received again.
 - [ ] Real opening balance of every bank account on the go-live date: bank accounts from the statements, the cash desk, and the Barion balances per currency from the Barion interface.
 - [ ] Switch NAV outgoing reporting to production (`NAVONLINE_ENVIRONMENT`) before the first invoice.
-- [ ] Webshop: in Dolibarr switch on the other jobs (customer groups, orders, order states, documents, stock). In the shop, the "cutover live" switch on the dolisync setup page: from then on the shop accepts the stock and the previous system's sync no longer writes stock.
+- [ ] Webshop: in Dolibarr switch on the other jobs (customer groups, orders, order states, documents, stock).
 - [ ] Switch off the invoice e-mails of the previous system (in that system).
 - [ ] In the first days, watch the Webshop connector's *Log* tab and the state of the NAV submissions.
