@@ -520,10 +520,8 @@ class WebshopSyncOrders
 		// Price group tag from the shop customer group (the shop is the master; the customers job keeps it in step)
 		$tag = $this->priceGroupTag((int) ($c['id_default_group'] ?? 3));
 		if ($tag > 0) {
-			$cat = new Categorie($this->db);
-			if ($cat->fetch($tag) > 0) {
-				$cat->add_type($soc, Categorie::TYPE_CUSTOMER);
-			}
+			require_once dirname(__DIR__, 2).'/navonline/lib/navonline.lib.php';
+			navonlineSetPriceGroup($this->db, (int) $soc->id, $tag);	// tag + partner price level, other price group tags removed
 		}
 		if ((int) $idCustomer > 0) {
 			$this->saveLink('customer', $idCustomer, (string) ($c['email'] ?? ''), 'societe', (int) $soc->id, self::LINK_IMPORTED, 'új partner');

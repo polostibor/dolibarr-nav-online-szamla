@@ -187,7 +187,32 @@ class WebshopSync
 	 */
 	private function jobCustomers($dry)
 	{
-		return $this->notYet('customers');
+		global $langs;
+
+		require_once __DIR__.'/webshopsynccustomers.class.php';
+		$cu = new WebshopSyncCustomers($this->db, $this->runId);
+		$since = webshopsyncGetState($this->db, 'customers_changed_since', '2000-01-01T00:00:00+01:00');
+		$after = (int) webshopsyncGetState($this->db, 'customers_after_id', '0');
+		for ($i = 0; $i < 2; $i++) {
+			$r = $this->client->request('GET', 'customers', array('changed_since' => $since, 'after_id' => (string) $after, 'limit' => '200'));
+			if ($r === false) {
+				webshopsyncLog($this->db, 'customers', 'error', 'customers: '.implode('; ', array_map(array($langs, 'transnoentities'), $this->client->errors)), $this->runId);
+				return -1;
+			}
+			$cu->apply((array) $r['customers'], $dry);
+			$since = (string) ($r['next_changed_since'] ?? $since);
+			$after = (int) ($r['next_after_id'] ?? $after);
+			if (!$dry) {
+				webshopsyncSetState($this->db, 'customers_changed_since', $since);
+				webshopsyncSetState($this->db, 'customers_after_id', (string) $after);
+			}
+			if (empty($r['has_more'])) {
+				break;
+			}
+		}
+		$s = $cu->stat;
+		webshopsyncLog($this->db, 'customers', 'info', ($dry ? '[próba] ' : '').$s['read'].' vevő olvasva: '.$s['changed'].' árcsoport-változás, '.$s['same'].' változatlan, '.$s['unlinked'].' még nincs Dolibarr-partnerhez kötve, '.$s['skipped'].' kihagyva', $this->runId);
+		return $s['changed'];
 	}
 
 	/**
