@@ -440,7 +440,42 @@ class WebshopSync
 	 */
 	private function jobStock($dry)
 	{
-		return $this->notYet('stock');
+		require_once __DIR__.'/webshopsyncstock.class.php';
+		$st = new WebshopSyncStock($this->db, $this->runId);
+		$today = dol_print_date(dol_now(), '%Y-%m-%d');
+		if (!$dry && $today < WebshopSyncStock::fromDate()) {
+			webshopsyncLog($this->db, 'stock', 'info', 'készletküldés csak '.WebshopSyncStock::fromDate().'-tól (nyitó leltár)', $this->runId);
+			return 0;
+		}
+		$lastFull = (int) webshopsyncGetState($this->db, 'stock_full_at', '0');
+		$full = $dry || (dol_now() - $lastFull) >= 86400;
+		$items = $st->plan($full);
+		$upTo = $st->importedUpTo();
+		if ($dry) {
+			$cur = $st->current();
+			$sample = array();
+			foreach (array_slice($items, 0, 12) as $it) {
+				$c = $cur[$it['reference']];
+				$sample[] = $it['reference'].'='.$it['quantity'].' ('.$c['physical'].' − '.$c['reserved'].')';
+			}
+			webshopsyncLog($this->db, 'stock', 'info', '[próba] '.count($items).' cikk készlete menne a boltba, orders_imported_up_to='.$upTo.': '.implode(', ', $sample).(count($items) > 12 ? ', …' : ''), $this->runId);
+			return count($items);
+		}
+		foreach (array_chunk($items, 100) as $chunk) {
+			$r = $this->client->request('POST', 'stock', array(), array('orders_imported_up_to' => $upTo, 'items' => $chunk));
+			if ($r === false) {
+				$code = $this->client->httpCode;
+				webshopsyncLog($this->db, 'stock', $code === 409 || $code === 403 ? 'warning' : 'error', 'stock: '.implode('; ', $this->client->errors).($code === 409 ? ' (a bolt épp foglalt, a következő futás újra küldi)' : ''), $this->runId);
+				return $code === 409 || $code === 403 ? 0 : -1;
+			}
+			$st->remember($chunk, $r);
+		}
+		if ($full) {
+			webshopsyncSetState($this->db, 'stock_full_at', (string) dol_now());
+		}
+		$s = $st->stat;
+		webshopsyncLog($this->db, 'stock', $s['error'] ? 'warning' : 'info', count($items).' cikk készlete elküldve'.($full ? ' (napi teljes kör)' : '').': '.$s['updated'].' módosult, '.$s['unchanged'].' változatlan, '.$s['error'].' elutasítva; orders_imported_up_to='.$upTo, $this->runId);
+		return count($items);
 	}
 
 	/**
