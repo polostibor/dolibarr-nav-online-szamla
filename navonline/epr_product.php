@@ -79,7 +79,7 @@ print '<div class="fichecenter"><div class="underbanner clearboth"></div>';
 
 $e = new NavOnlineEpr($db);
 $today = dol_print_date(dol_now(), '%Y-%m-%d');
-print '<br><div class="opacitymedium">A számla jóváhagyásakor (magyar belföldi értékesítés) e termék soraira a díjat rögzítjük: díjalap = mennyiség × szorzó, díj = díjalap × a teljesítés napján érvényes díjtétel. A díjkódokat és díjtételeket a NavOnline beállításainak „EPR / termékdíj” lapján kezeled.</div><br>';
+print '<br><div class="opacitymedium">A számla kiállításakor (magyar belföldi értékesítés) e termék soraira a díjat rögzítjük: díjalap = mennyiség × szorzó, díj = díjalap × a teljesítés napján érvényes díjtétel. A díjkódokat és díjtételeket a NavOnline beállításainak „EPR / termékdíj” lapján kezeled.</div><br>';
 print '<table class="noborder centpercent"><tr class="liste_titre"><th>Típus</th><th>KT-kód</th><th>Megnevezés</th><th class="right">Szorzó (díjalap / '.dol_escape_htmltag($product->getLabelOfUnit('short') ?: 'egység').')</th><th class="right">Mai díjtétel</th><th class="right">Díj egységenként</th><th></th></tr>';
 $rows = $e->productCodes($product->id);
 foreach ($rows as $r) {
