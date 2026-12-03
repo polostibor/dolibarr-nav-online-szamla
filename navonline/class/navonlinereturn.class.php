@@ -140,7 +140,7 @@ class NavOnlineReturn
 	{
 		$this->errors = array();
 		if (!self::isCandidate($invoice)) {
-			$this->errors[] = 'Csak kiállított jóváíró számlához';
+			$this->errors[] = 'Csak jóváhagyott jóváíró számlához';
 			return -1;
 		}
 		if ($this->done($invoice)) {

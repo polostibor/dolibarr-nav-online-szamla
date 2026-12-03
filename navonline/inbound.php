@@ -250,7 +250,7 @@ if ($action === 'confirm' && $id > 0) {
 				}
 			}
 			print '</table>';
-			print '<div class="opacitymedium">A még ki nem számlázott bizonylatai a felismert szállítónak. A bejelöltek a számlához kapcsolódnak (a bevételezés a megrendelését is hozza); a számla kiállításakor egyező összegnél „Számlázva” állapotba kerülnek.</div><br>';
+			print '<div class="opacitymedium">A még ki nem számlázott bizonylatai a felismert szállítónak. A bejelöltek a számlához kapcsolódnak (a bevételezés a megrendelését is hozza); a számla jóváhagyásakor egyező összegnél „Számlázva” állapotba kerülnek.</div><br>';
 		}
 	}
 

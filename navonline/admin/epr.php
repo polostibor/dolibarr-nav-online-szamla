@@ -93,7 +93,7 @@ $linkback = '<a href="'.DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_valu
 print load_fiche_titre($langs->trans($title), $linkback, 'title_setup');
 print dol_get_fiche_head(navonlineAdminPrepareHead(), 'epr', $langs->trans($title), -1, 'bill');
 
-print '<div class="opacitymedium">EPR (kiterjesztett gyártói felelősség) és termékdíj kódjai. A számla kiállításakor a magyar belföldi értékesítés termékeinek soraira rögzítjük a díjat: díjalap = mennyiség × a termék szorzója (díjalap egységenként, pl. kg/db), díj = díjalap × a teljesítés napján érvényes díjtétel. ';
+print '<div class="opacitymedium">EPR (kiterjesztett gyártói felelősség) és termékdíj kódjai. A számla jóváhagyásakor a magyar belföldi értékesítés termékeinek soraira rögzítjük a díjat: díjalap = mennyiség × a termék szorzója (díjalap egységenként, pl. kg/db), díj = díjalap × a teljesítés napján érvényes díjtétel. ';
 print 'Új díjtétel: új sor az első napjától, a régi sornál add meg az utolsó napot. A jóváíró az eredeti számla díjadataival számol. A termékenkénti bekapcsolás a termékkártya EPR fülén van.</div><br>';
 
 $edit = GETPOST('edit', 'int');
