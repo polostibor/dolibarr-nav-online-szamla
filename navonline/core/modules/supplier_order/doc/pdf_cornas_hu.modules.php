@@ -99,6 +99,21 @@ class pdf_cornas_hu extends pdf_cornas
 			}
 		}
 
+		// Line description that is only a copy of the product's base (Hungarian) label: not printed. CommandeFournisseur::addline()
+		// copies the label into an empty description (e.g. order created from a supplier proposal), so a German order showed
+		// the translated label and the Hungarian one under it. A description typed by hand stays.
+		$savedDescs = array();
+		foreach ($object->lines as $i => $line) {
+			$base = trim((string) ($line->product_label ?? ''));
+			$desc = (string) ($line->desc ?? ($line->description ?? ''));
+			if (!empty($line->fk_product) && $base !== '' && $desc !== ''
+				&& trim(html_entity_decode(strip_tags($desc), ENT_QUOTES, 'UTF-8')) === $base) {
+				$savedDescs[$i] = array($line->desc ?? null, $line->description ?? null);
+				$line->desc = '';
+				$line->description = '';
+			}
+		}
+
 		// One language: the purchase order is for the supplier, it is not a Hungarian tax document
 		$prevBis = $conf->global->PDF_USE_ALSO_LANGUAGE_CODE ?? null;
 		unset($conf->global->PDF_USE_ALSO_LANGUAGE_CODE);
@@ -131,6 +146,10 @@ class pdf_cornas_hu extends pdf_cornas
 			foreach ($savedRefs as $i => $r) {
 				$object->lines[$i]->ref_supplier = $r[0];
 				$object->lines[$i]->ref_fourn = $r[1];
+			}
+			foreach ($savedDescs as $i => $d) {
+				$object->lines[$i]->desc = $d[0];
+				$object->lines[$i]->description = $d[1];
 			}
 			foreach ($saved as $key => $val) {
 				if ($val === null) {
