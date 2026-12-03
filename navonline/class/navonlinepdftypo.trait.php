@@ -160,6 +160,15 @@ trait NavOnlinePdfTypography
 		// lines, it starts on the next page (the core then prints the values there too). Estimated without a PDF
 		// transaction: the core template may be inside one.
 		$ref = (!$hideref && !empty($object->lines[$i]->product_ref)) ? (string) $object->lines[$i]->product_ref : '';
+		// Supplier documents: the supplier article number on the reference line, as the core does it in the description
+		// ("11210016 (Szállítói cikkszám: 7150-C0068B-2112)"); the core one is switched off by hideref=1 below
+		if ($issupplierline && !$hideref) {
+			$sup = (string) (!empty($object->lines[$i]->ref_supplier) ? $object->lines[$i]->ref_supplier : ($object->lines[$i]->ref_fourn ?? ''));
+			if ($sup !== '' && $sup !== $ref) {
+				$supText = $outputlangs->transnoentitiesnoconv('SupplierRef').' '.$sup;
+				$ref = ($ref !== '' ? $ref.' ('.$supText.')' : $supText);
+			}
+		}
 		// the totals follow the lines (navTotalsY()): the lines fill the page down to the footer (the old core templates
 		// keep the height of the totals free under the lines of every page)
 		if (method_exists($this, 'navMeasureTotalsArea') && $pdf->getBreakMargin() > $this->navFootReserve($object) + 0.01) {
