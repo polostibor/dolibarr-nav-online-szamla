@@ -181,10 +181,92 @@ class InterfaceNavOnline extends DolibarrTriggers
 				if (is_object($object) && ($object->element ?? '') === 'invoice_supplier' && !empty($object->id)) {
 					$this->applyNavSupplierCredits((int) $object->type === 2 ? (int) $object->fk_facture_source : (int) $object->id, $user);
 				}
+				$this->closeSupplierProposalsOfInvoice($object, $user);
+				return 0;
+			case 'ORDER_SUPPLIER_CLASSIFY_BILLED':
+				if (is_object($object) && ($object->element ?? '') === 'order_supplier' && !empty($object->id)) {
+					$this->closeSupplierProposals($this->linkedSupplierProposalIds('order_supplier', (int) $object->id), $user);
+				}
 				return 0;
 		}
 
 		return 0;
+	}
+
+	/**
+	 * Supplier invoice validated: its accepted supplier proposals (linked to the invoice itself) are closed when the invoice
+	 * amount equals their total, as the core workflow option "classify the vendor proposal billed when the vendor invoice is
+	 * validated" (WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL) describes. The core never does it in 24.0: its trigger
+	 * reads another constant (WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL) and calls a SupplierProposal method that
+	 * does not exist. Proposals reached through a purchase order are closed when that order is classified billed
+	 * (ORDER_SUPPLIER_CLASSIFY_BILLED). A credit note closes nothing.
+	 *
+	 * @param FactureFournisseur $object Supplier invoice
+	 * @param User               $user   User
+	 * @return void
+	 */
+	private function closeSupplierProposalsOfInvoice($object, User $user)
+	{
+		if (!is_object($object) || ($object->element ?? '') !== 'invoice_supplier' || empty($object->id) || (int) $object->type === 2) {
+			return;
+		}
+		$ids = $this->linkedSupplierProposalIds('invoice_supplier', (int) $object->id);
+		if (!$ids) {
+			return;
+		}
+		$sql = 'SELECT SUM(total_ht) AS t FROM '.MAIN_DB_PREFIX.'supplier_proposal WHERE fk_statut IN (2, 4) AND rowid IN ('.$this->db->sanitize(implode(',', $ids)).')';
+		$res = $this->db->query($sql);
+		$obj = $res ? $this->db->fetch_object($res) : null;
+		if ($obj && price2num((float) $obj->t, 'MT') == price2num((float) $object->total_ht, 'MT')) {
+			$this->closeSupplierProposals($ids, $user);
+		}
+	}
+
+	/**
+	 * Ids of the supplier proposals linked to an object (llx_element_element, both directions).
+	 *
+	 * @param string $type Element type (order_supplier, invoice_supplier)
+	 * @param int    $id   Object id
+	 * @return int[]
+	 */
+	private function linkedSupplierProposalIds($type, $id)
+	{
+		$t = "'".$this->db->escape($type)."'";
+		$sql = 'SELECT fk_source AS sp FROM '.MAIN_DB_PREFIX."element_element WHERE sourcetype = 'supplier_proposal' AND targettype = ".$t.' AND fk_target = '.((int) $id);
+		$sql .= ' UNION SELECT fk_target FROM '.MAIN_DB_PREFIX."element_element WHERE targettype = 'supplier_proposal' AND sourcetype = ".$t.' AND fk_source = '.((int) $id);
+		$ids = array();
+		$res = $this->db->query($sql);
+		while ($res && ($obj = $this->db->fetch_object($res))) {
+			$ids[] = (int) $obj->sp;
+		}
+		return $ids;
+	}
+
+	/**
+	 * Accepted supplier proposals to "Closed" (status 4), as the "Close" button of the card does. Workflow option
+	 * WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL (Setup > Workflow) switches it on and off. Never blocks the
+	 * invoice or order: a failure is only logged.
+	 *
+	 * @param int[] $ids  Supplier proposal ids
+	 * @param User  $user User
+	 * @return void
+	 */
+	private function closeSupplierProposals(array $ids, User $user)
+	{
+		if (!$ids || !isModEnabled('supplier_proposal') || !getDolGlobalString('WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')) {
+			return;
+		}
+		require_once DOL_DOCUMENT_ROOT.'/supplier_proposal/class/supplier_proposal.class.php';
+		foreach (array_unique($ids) as $id) {
+			$sp = new SupplierProposal($this->db);
+			if ($sp->fetch($id) > 0 && (int) $sp->status === SupplierProposal::STATUS_SIGNED) {
+				if ($sp->setStatut(SupplierProposal::STATUS_CLOSE) < 0) {
+					dol_syslog('NavOnline: supplier proposal '.$sp->ref.' not closed: '.$sp->error, LOG_WARNING);
+				} else {
+					dol_syslog('NavOnline: supplier proposal '.$sp->ref.' closed (linked document billed)', LOG_INFO);
+				}
+			}
+		}
 	}
 
 	/**
