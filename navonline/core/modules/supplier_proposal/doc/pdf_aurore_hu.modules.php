@@ -473,19 +473,12 @@ class pdf_aurore_hu extends pdf_aurore
 			}
 
 			// Recipient name
-			if (!empty($usecontact)) {
-				if ($usecontact && ($object->contact->socid != $object->thirdparty->id && (!isset($conf->global->MAIN_USE_COMPANY_NAME_OF_CONTACT) || getDolGlobalString('MAIN_USE_COMPANY_NAME_OF_CONTACT')))) {
-					$socname = $object->contact;
-				} else {
-					$socname = $object->thirdparty;
-				}
-			} else {
-				$socname = $object->thirdparty;
-			}
+			// NavOnline: the partner's name and address always come from the third party, a contact only adds its name (navonlinePdfRecipientContact())
+			$socname = $object->thirdparty;
 
 			$carac_client_name = pdfBuildThirdpartyName($socname, $outputlangs);
 
-			$carac_client = pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, ($usecontact ? $object->contact : ''), ($usecontact ? 1 : 0), 'target', $object);
+			$carac_client = pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, ($usecontact ? navonlinePdfRecipientContact($object->contact) : ''), ($usecontact ? 1 : 0), 'target', $object);
 
 			// Show recipient
 			$widthrecbox = 100;

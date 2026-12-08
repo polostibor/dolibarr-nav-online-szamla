@@ -1717,6 +1717,50 @@ function navonlineSameAddress($soc, $contact)
 }
 
 /**
+ * External contact ids of a document for a role. A shipment without its own contacts (SHIPPING_USE_ITS_OWN_CONTACTS
+ * off) has them on its origin order, as the core shipment templates read them (getIdContactOfShipment()).
+ *
+ * @param CommonObject $object Document (a shipment with origin_object loaded by fetch_origin())
+ * @param string       $code   Contact type code (SHIPPING, CUSTOMER, BILLING)
+ * @return int[]
+ */
+function navonlineDocContactIds($object, $code)
+{
+	$holder = $object;
+	if (($object->element ?? '') === 'shipping' && is_object($object->origin_object ?? null) && !empty($object->origin_object->id)) {
+		$holder = $object->origin_object;
+	}
+	return method_exists($holder, 'getIdContact') ? (array) $holder->getIdContact('external', $code) : array();
+}
+
+/**
+ * Contact of the recipient box of a document PDF, without its address (user's rule 2026-12-08): the partner's name
+ * and address always come from the third party of the document, on every document (proposal, order confirmation,
+ * pro forma, invoice, delivery note, supplier documents). A contact (CUSTOMER / BILLING / SHIPPING role) only adds its
+ * name under the partner, and in targetwithdetails mode its phone and e-mail. The delivery address, when it differs,
+ * has its own box (navonlinePdfShippingAddressBox()). Returns a copy: the document's contact is not changed.
+ * Pass it to pdf_build_address() with usecontact = 1; with the address emptied the core prints the partner's address
+ * and country, and socid 0 keeps it from taking the address of the contact's own company.
+ *
+ * @param Contact|string|null $contact Contact of the document ('' / null = none)
+ * @return Contact|string|null
+ */
+function navonlinePdfRecipientContact($contact)
+{
+	if (!is_object($contact)) {
+		return $contact;
+	}
+	$c = clone $contact;
+	foreach (array('address', 'zip', 'town', 'state', 'state_code', 'country', 'country_code') as $k) {
+		$c->$k = '';
+	}
+	$c->state_id = 0;
+	$c->country_id = 0;
+	$c->socid = 0;
+	return $c;
+}
+
+/**
  * Shipping contact (role SHIPPING) of a document whose address differs from the billing address, null without one.
  *
  * @param DoliDB       $db     Database
@@ -1725,7 +1769,7 @@ function navonlineSameAddress($soc, $contact)
  */
 function navonlineShippingContact($db, $object)
 {
-	$ids = $object->getIdContact('external', 'SHIPPING');
+	$ids = navonlineDocContactIds($object, 'SHIPPING');
 	if (empty($ids) || !is_object($object->thirdparty)) {
 		return null;
 	}
@@ -1751,9 +1795,10 @@ function navonlineShippingContact($db, $object)
  * @param float        $x              X
  * @param float        $y              Y (top of the box)
  * @param float        $w              Width
+ * @param string       $mode           pdf_build_address() mode: target, or targetwithdetails (delivery note: phone, e-mail)
  * @return float Height added under the customer box (box + gap), 0 without a box
  */
-function navonlinePdfShippingAddressBox($pdf, $db, $object, $outputlangs, $outputlangsbis, $emetteur, $x, $y, $w)
+function navonlinePdfShippingAddressBox($pdf, $db, $object, $outputlangs, $outputlangsbis, $emetteur, $x, $y, $w, $mode = 'target')
 {
 	$contact = navonlineShippingContact($db, $object);
 	if ($contact === null) {
@@ -1771,7 +1816,7 @@ function navonlinePdfShippingAddressBox($pdf, $db, $object, $outputlangs, $outpu
 		$label .= ' - '.$outputlangsbis->transnoentities('NavOnlinePdfShipTo');
 	}
 	$name = pdfBuildThirdpartyName($company, $outputlangs);
-	$text = pdf_build_address($outputlangs, $emetteur, $company, $contact, 1, 'target', $object);
+	$text = pdf_build_address($outputlangs, $emetteur, $company, $contact, 1, $mode, $object);
 	// The tax numbers are in the customer box already: not repeated in the delivery address
 	$ids2 = array_filter(array($company->tva_intra ?? '', $company->idprof1 ?? '', $company->idprof2 ?? '', $company->idprof3 ?? '', $company->idprof4 ?? ''), function ($v) {
 		return trim((string) $v) !== '';

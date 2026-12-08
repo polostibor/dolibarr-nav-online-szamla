@@ -124,6 +124,12 @@ A Dolibarr külföldi cégnek 0%-ot javasol kód nélkül, és az áfalista ilye
 
 Ez csak javaslat: a sorban más kód is választható, és a jóváhagyáskori ellenőrzések (VIES, az áru elhagyja-e az EU-t a szállítási cím szerint, csak termékre) változatlanok. Szolgáltatásnál, beszerzésnél és északír (XI) adószámú vevőnél nem javasol kódot; ott a kódot kézzel kell választani.
 
+### Címzett és szállítási cím a bizonylatokon
+
+A NavOnline PDF-sablonjai (ajánlat, rendelés-visszaigazolás, díjbekérő, számla, szállítólevél, beszállítói rendelés és ajánlatkérés) a címzett nevét és címét **mindig a partner adataiból** veszik. A kapcsolattartó, akár vevői, akár számlázási, akár szállítási szerepkörben van a bizonylaton, csak a nevét (a szállítólevélen a telefonszámát és az e-mail-címét is) teszi a partner neve alá. Saját címe a címzettnél nem jelenik meg.
+
+Ha a bizonylat (a szállítólevélnél a forrásrendelés) szállítási kapcsolattartójának más a címe, mint a partneré, a címzett alatt külön **Szállítási cím** doboz jelenik meg a kapcsolattartó nevével és címével. A szállítási címet tehát szállítási kapcsolattartóként kell rögzíteni (a partner Kapcsolatok/Címek lapján, a partner alapértelmezett szerepköreivel vagy a bizonylaton). Többoldalas szállítólevélen a szállítási doboz miatti nagyobb fejlécköz a következő oldalakon is megmarad.
+
 ### Export kilépési igazolások
 
 *Számlázás → Vevői számlák → Export kilépési igazolások*: az exportszámlák (EAM, Áfa tv. 98. §) listája a 90 napos határidővel. A számla *Kiviteli MRN* és *Kilépés dátuma* mezője itt vagy a számlán rögzíthető.
@@ -331,6 +337,12 @@ Dolibarr proposes a bare 0% to a foreign company, and the VAT list would then se
 - **EAM**: a customer outside the EU (e.g. Norway, Switzerland).
 
 It is only a proposal: another code can be chosen on the line, and the checks at validation (VIES, whether the goods leave the EU by the shipping address, goods only) are unchanged. It proposes no code for services, purchases or a customer with a Northern Ireland (XI) VAT number; choose the code by hand there.
+
+### Recipient and shipping address on documents
+
+The NavOnline PDF templates always take the recipient's name and address **from the third party**. This applies to the proposal, order confirmation, proforma, invoice, shipment, supplier order and supplier proposal. A contact on the document, whether customer, billing or shipping, only adds its name under the partner's name; on the shipment it also adds the phone number and e-mail. The contact's own address is never printed as the recipient.
+
+The shipping contact's address may differ from the partner's. The shipping contact is the document's own, or for a shipment the origin order's. In that case a separate **Delivery address** box under the recipient shows that contact's name and address. So record a delivery address as a shipping contact: on the partner's Contacts/Addresses tab, with the partner's default roles or on the document. On a multi-page shipment the larger header gap caused by the delivery box also stays on the later pages.
 
 ### Export exit proofs
 

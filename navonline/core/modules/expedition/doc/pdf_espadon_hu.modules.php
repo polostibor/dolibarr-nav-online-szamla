@@ -496,24 +496,28 @@ class pdf_espadon_hu extends pdf_espadon
 			navonlinePdfPartnerLines($pdf, $pdf->GetX() + 1, $pdf->GetY(), ($widthrecbox - 2) - 4, $carac_emetteur, $ltrdirection);	// typography: 9.5 / 8.5 pt
 
 
-			// If SHIPPING contact defined, we use it
+			// NavOnline: the recipient is the partner, name and address always from the third party (user's rule
+			// 2026-12-08, as on every document). A delivery address that differs from it gets its own box under the
+			// recipient, with the shipping contact's name, phone and e-mail (navonlinePdfShippingAddressBox()). The contact
+			// under the partner: the shipping contact when it has no other address (no box), else the order's CUSTOMER
+			// contact; only its name, phone and e-mail (navonlinePdfRecipientContact()).
+			$navShipContact = navonlineShippingContact($this->db, $object);
 			$usecontact = false;
-			$arrayidcontact = $this->getIdContactOfShipment($object, 'external', 'SHIPPING');
+			$arrayidcontact = $navShipContact === null ? $this->getIdContactOfShipment($object, 'external', 'SHIPPING') : array();
+			if (count($arrayidcontact) === 0) {
+				$arrayidcontact = $this->getIdContactOfShipment($object, 'external', 'CUSTOMER');
+			}
 			if (count($arrayidcontact) > 0) {
 				$usecontact = true;
 				$result = $object->fetch_contact($arrayidcontact[0]);
 			}
 
 			// Recipient name
-			if ($usecontact && ($object->contact->socid != $object->thirdparty->id && (!isset($conf->global->MAIN_USE_COMPANY_NAME_OF_CONTACT) || getDolGlobalString('MAIN_USE_COMPANY_NAME_OF_CONTACT')))) {
-				$thirdparty = $object->contact;
-			} else {
-				$thirdparty = $object->thirdparty;
-			}
+			$thirdparty = $object->thirdparty;
 
 			$carac_client_name = pdfBuildThirdpartyName($thirdparty, $outputlangs);
 
-			$carac_client = pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, (!empty($object->contact) ? $object->contact : null), ($usecontact ? 1 : 0), 'targetwithdetails', $object);
+			$carac_client = pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, ($usecontact ? navonlinePdfRecipientContact($object->contact) : null), ($usecontact ? 1 : 0), 'targetwithdetails', $object);
 
 			// Show recipient
 			$widthrecbox = getDolGlobalString('MAIN_PDF_USE_ISO_LOCATION') ? 92 : 100;
@@ -526,15 +530,18 @@ class pdf_espadon_hu extends pdf_espadon
 				$posx = $this->marge_gauche;
 			}
 
-			// Show recipient frame
+			// Show recipient frame (with a delivery box: drawn after the text, as high as its content)
+			$navBoxTop = $posy;
 			if (!getDolGlobalString('MAIN_PDF_NO_RECIPENT_FRAME')) {
 				navonlinePdfColor($pdf, 'muted');	// typography: box title 8 pt grey
 				$pdf->SetFont('', '', 8);
-				$pdf->SetXY($posx + 2, $posy - 5);
+				$pdf->SetXY($posx, $posy - 5);	// NavOnline: title at the frame edge, as Sender and Delivery address
 				$pdf->MultiCell($widthrecbox, 5, $outputlangs->transnoentities("Recipient"), 0, $ltrdirection);
-				navonlinePdfThinLine($pdf);
-				$pdf->RoundedRect($posx, $posy, $widthrecbox, $hautcadre, $this->corner_radius, '1234', 'D');
-				navonlinePdfLineReset($pdf);
+				if ($navShipContact === null) {
+					navonlinePdfThinLine($pdf);
+					$pdf->RoundedRect($posx, $posy, $widthrecbox, $hautcadre, $this->corner_radius, '1234', 'D');
+					navonlinePdfLineReset($pdf);
+				}
 			}
 
 			// Show recipient name
@@ -550,7 +557,20 @@ class pdf_espadon_hu extends pdf_espadon
 			$pdf->SetXY($posx + 2, $posy);
 			$pdf->SetFont('', '', $default_font_size - 1);
 			// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
-			navonlinePdfPartnerLines($pdf, $pdf->GetX() + 1, $pdf->GetY(), ($widthrecbox) - 4, $carac_client, $ltrdirection);	// typography: 9.5 / 8.5 pt
+			$navREnd = navonlinePdfPartnerLines($pdf, $pdf->GetX() + 1, $pdf->GetY(), ($widthrecbox) - 4, $carac_client, $ltrdirection);	// typography: 9.5 / 8.5 pt
+
+			// NavOnline: delivery address box under the recipient; the core puts the table at marge_haute + 80 +
+			// top_shift (8 mm under its 40 mm boxes), so the returned shift moves it under the delivery box
+			if ($navShipContact !== null) {
+				$navRH = max(24, $navREnd + 3 - $navBoxTop);
+				if (!getDolGlobalString('MAIN_PDF_NO_RECIPENT_FRAME')) {
+					navonlinePdfThinLine($pdf);
+					$pdf->RoundedRect($posx, $navBoxTop, $widthrecbox, $navRH, $this->corner_radius, '1234', 'D');
+					navonlinePdfLineReset($pdf);
+				}
+				$navShipH = navonlinePdfShippingAddressBox($pdf, $this->db, $object, $outputlangs, null, $this->emetteur, $posx, $navBoxTop + $navRH + 6, $widthrecbox, 'targetwithdetails');
+				$top_shift += max(0, $navBoxTop + max($hautcadre, $navRH + $navShipH) + 8 - ($this->marge_haute + 80 + $top_shift));
+			}
 		}
 
 		$pdf->SetTextColor(0, 0, 0);
