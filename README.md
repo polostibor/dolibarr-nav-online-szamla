@@ -115,6 +115,15 @@ Devizás szállítói számla tételének forintösszege a devizás tételössze
 - A letöltött ZIP számlánként egy XML-t tartalmaz, továbbá a `jegyzek.xml` és a `jegyzek.csv` jegyzéket, és ha van mit jelezni, egy `hibalista.txt`-t. Ha egy számla adata hibás vagy hiányzik, vagy hézag van a sorszámokban, a csomag „HIANYOS” jelölést kap. A modul minden exportot naplóz. Az export nem küld adatot a NAV-nak.
 - A funkció bevezetése előtt jóváhagyott számlákhoz a mentést a `php scripts/navonline_x01_backfill.php --run` paranccsal lehet pótolni. Ezek a mentések „nem kiállításkori” jelölést kapnak.
 
+### Javasolt 0%-os áfakód külföldi vevőnek
+
+A Dolibarr külföldi cégnek 0%-ot javasol kód nélkül, és az áfalista ilyenkor az első 0%-os kódot, az AAM-ot (alanyi adómentes) jelölné ki. Ez nálunk sosem helyes. A modul termék- és szabad sornál helyette ezt javasolja:
+
+- **KBAET**: másik tagállambeli cégnek érvényes formátumú közösségi adószámmal.
+- **EAM**: EU-n kívüli vevőnek (pl. Norvégia, Svájc).
+
+Ez csak javaslat: a sorban más kód is választható, és a jóváhagyáskori ellenőrzések (VIES, az áru elhagyja-e az EU-t a szállítási cím szerint, csak termékre) változatlanok. Szolgáltatásnál, beszerzésnél és északír (XI) adószámú vevőnél nem javasol kódot; ott a kódot kézzel kell választani.
+
 ### Export kilépési igazolások
 
 *Számlázás → Vevői számlák → Export kilépési igazolások*: az exportszámlák (EAM, Áfa tv. 98. §) listája a 90 napos határidővel. A számla *Kiviteli MRN* és *Kilépés dátuma* mezője itt vagy a számlán rögzíthető.
@@ -313,6 +322,15 @@ This repository holds the contents of Dolibarr's `htdocs/custom` folder. It cont
 - You can select invoices by issue date, or by series and invoice number range. Both ends are included. Before you download, a preview shows the number of invoices, the totals, the status of each invoice and any gaps in the numbering.
 - The ZIP contains one XML file per invoice, the manifests `jegyzek.xml` and `jegyzek.csv`, and a `hibalista.txt` if there is anything to report. If an invoice's data is missing or invalid, or the numbering has a gap, the package is marked "HIANYOS" (incomplete). Every export is logged, and nothing is sent to NAV.
 - For invoices validated before this function existed, run `php scripts/navonline_x01_backfill.php --run` to save their data. These saves are marked "not at issue".
+
+### Proposed 0% VAT code for a foreign customer
+
+Dolibarr proposes a bare 0% to a foreign company, and the VAT list would then select the first 0% code, AAM (subject exemption), which is never right for us. For a product or free line the module proposes instead:
+
+- **KBAET**: a company in another member state with a valid-format community VAT number.
+- **EAM**: a customer outside the EU (e.g. Norway, Switzerland).
+
+It is only a proposal: another code can be chosen on the line, and the checks at validation (VIES, whether the goods leave the EU by the shipping address, goods only) are unchanged. It proposes no code for services, purchases or a customer with a Northern Ireland (XI) VAT number; choose the code by hand there.
 
 ### Export exit proofs
 

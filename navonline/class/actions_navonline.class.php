@@ -236,6 +236,71 @@ class ActionsNavonline
 	}
 
 	/**
+	 * Default 0% VAT code of a sales line: the core proposes a bare 0% to a foreign buyer, and the VAT combo then selects
+	 * the first 0% entry in code order, AAM (subject exemption), which is never right for us (see subjectExemptSeller()).
+	 * For goods and free lines (accessory costs such as shipping take the code of the goods, user's rule) this proposes:
+	 * - KBAET (Áfa tv. 89. §) when the core rule is VATRULE 6: a company in another member state with a valid VAT number;
+	 * - EAM (Áfa tv. 98. §) when no core rule applied (VATRULE 7): the buyer is outside the EU.
+	 * Only a proposal: the user can choose another code, and the checks at validation (intraCommunityBuyer(),
+	 * exportAndGoodsOnly(): VIES, the goods leaving the EU by the shipping address) stay. Not for purchases (the seller
+	 * must be our company), services, a subject-exempt seller (VAT code 1) or a GB buyer with an XI VAT number.
+	 * The core hook gets only the value and the rule: seller, buyer and product come from the get_default_tva() call.
+	 *
+	 * @param array<string,mixed> $parameters  vatvalue, vatrule
+	 * @param null                $object      Not used
+	 * @param string              $action      Not used
+	 * @param HookManager         $hookmanager Hook manager
+	 * @return int 1 = value replaced (results), 0 = core value
+	 */
+	public function get_default_tva($parameters, &$object, &$action, $hookmanager)	// phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	{
+		global $mysoc;
+		$rule = (string) ($parameters['vatrule'] ?? '');
+		if (!in_array($rule, array('VATRULE 6', ''), true) || !is_numeric($parameters['vatvalue'] ?? null) || (float) $parameters['vatvalue'] != 0) {
+			return 0;
+		}
+		$args = null;
+		foreach (debug_backtrace(0, 8) as $f) {
+			if (($f['function'] ?? '') === 'get_default_tva' && empty($f['class'])) {
+				$args = $f['args'] ?? null;
+				break;
+			}
+		}
+		$seller = $args[0] ?? null;
+		$buyer = $args[1] ?? null;
+		if (!is_object($seller) || !is_object($buyer) || !is_object($mysoc) || $buyer === $mysoc) {
+			return 0;
+		}
+		// Sales only: the seller is our company (purchases pass the supplier as seller)
+		if ($seller !== $mysoc && (!empty($seller->id) || (string) ($seller->idprof1 ?? '') !== (string) ($mysoc->idprof1 ?? ''))) {
+			return 0;
+		}
+		require_once dirname(__DIR__).'/lib/navonline.lib.php';
+		if (navonlineSellerVatCode($mysoc) === '1') {
+			return 0;	// subject-exempt seller: AAM is right
+		}
+		$idprod = (int) ($args[2] ?? 0);
+		if ($idprod > 0) {
+			$o = $this->db->getRow('SELECT fk_product_type FROM '.$this->db->prefix().'product WHERE rowid = '.$idprod);
+			if (!$o || (int) $o->fk_product_type !== 0) {
+				return 0;	// services: EUFAD37 / HO / taxed, chosen by the user
+			}
+		}
+		$country = strtoupper((string) ($buyer->country_code ?? ''));
+		$vat = strtoupper((string) preg_replace('/[\s.\-]+/', '', (string) ($buyer->tva_intra ?? '')));
+		if ($rule === 'VATRULE 6') {
+			$code = 'KBAET';
+		} elseif ($country !== '' && $country !== strtoupper((string) $mysoc->country_code) && !in_array($country, NAVONLINE_EU_COUNTRIES, true) && $country !== 'MC'
+			&& !($country === 'GB' && strpos($vat, 'XI') === 0)) {
+			$code = 'EAM';
+		} else {
+			return 0;
+		}
+		$this->results = array('vatvalue' => '0 ('.$code.')', 'vatrule' => 'NAVONLINE '.$code);
+		return 1;
+	}
+
+	/**
 	 * "Export ár (EUR)" (product extrafield export_price_eur, a number field): always two decimals and "EUR", in every
 	 * view (card, list). Context main, so it applies on every page.
 	 *
