@@ -3175,9 +3175,8 @@ class pdf_sponge_hu extends ModelePDFFactures
 			$pair($wl, false);
 		}
 		if ($this->navTermsShown($object)) {
-			// "<payment mode>, <payment terms>" (user 2026-12-15)
-			$mode = navonlinePaymentModeText($object, $outputlangs);
-			$lib = ($mode !== '' ? $mode.', ' : '').navonlinePaymentTermsText($object, $outputlangs);
+			// "<payment mode>, <payment terms>", cash on delivery the mode alone (user 2026-12-15)
+			$lib = navonlinePaymentTermsLine($object, $outputlangs, navonlinePaymentTermsText($object, $outputlangs), navonlinePaymentModeText($object, $outputlangs));
 			$label = $outputlangs->transnoentities("PaymentConditions").(is_object($outputlangsbis) ? ' / '.$outputlangsbis->transnoentities("PaymentConditions") : '').':';
 			if ($posy > $start) {
 				$posy += 1;

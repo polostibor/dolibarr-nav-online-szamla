@@ -1639,6 +1639,24 @@ function navonlinePaymentModeText($object, $outputlangs)
 }
 
 /**
+ * Text after "Payment Terms:": "<payment mode>, <payment terms>" (user 2026-12-15). Cash on delivery (UTV) prints
+ * the payment mode alone, its terms only repeat it ("Cash on delivery, On delivery"; user 2026-12-15).
+ *
+ * @param CommonObject $object      Document
+ * @param Translate    $outputlangs Langs
+ * @param string       $terms       Payment terms text (navonlinePaymentTermsText())
+ * @param string       $mode        Payment mode text (navonlinePaymentModeText()), '' to leave it out
+ * @return string
+ */
+function navonlinePaymentTermsLine($object, $outputlangs, $terms, $mode)
+{
+	if ($mode !== '' && $object->mode_reglement_code === 'UTV') {
+		return $mode;
+	}
+	return ($mode !== '' ? $mode.', ' : '').$terms;
+}
+
+/**
  * Payment terms row: "Payment Terms: <payment mode>, <payment terms>" (user 2026-12-15: the mode first, on every
  * document, a transfer too). Without payment terms the mode gets its own row as the core prints it (a transfer or
  * cheque is left out there, the bank block follows) unless $allModes.
@@ -1656,7 +1674,7 @@ function navonlinePdfTermRows($object, $outputlangs, $withTerms = true, $withMod
 	$terms = $withTerms ? navonlinePaymentTermsText($object, $outputlangs) : '';
 	$mode = $withMode ? navonlinePaymentModeText($object, $outputlangs) : '';
 	if ($terms !== '') {
-		$rows[] = array($outputlangs->transnoentities('PaymentConditions'), ($mode !== '' ? $mode.', ' : '').$terms);
+		$rows[] = array($outputlangs->transnoentities('PaymentConditions'), navonlinePaymentTermsLine($object, $outputlangs, $terms, $mode));
 	} elseif ($mode !== '' && ($allModes || !in_array($object->mode_reglement_code, array('CHQ', 'VIR'), true))) {
 		$rows[] = array($outputlangs->transnoentities('PaymentMode'), $mode);
 	}
