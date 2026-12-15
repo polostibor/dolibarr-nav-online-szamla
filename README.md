@@ -130,6 +130,10 @@ A NavOnline PDF-sablonjai (ajánlat, rendelés-visszaigazolás, díjbekérő, sz
 
 Ha a bizonylat (a szállítólevélnél a forrásrendelés) szállítási kapcsolattartójának más a címe, mint a partneré, a címzett alatt külön **Szállítási cím** doboz jelenik meg a kapcsolattartó nevével és címével. A szállítási címet tehát szállítási kapcsolattartóként kell rögzíteni (a partner Kapcsolatok/Címek lapján, a partner alapértelmezett szerepköreivel vagy a bizonylaton). Többoldalas szállítólevélen a szállítási doboz miatti nagyobb fejlécköz a következő oldalakon is megmarad.
 
+### Önköltség mennyiségi beszállítói ársávval
+
+Ha egy terméknek több beszállítói ára van mennyiség szerint (pl. 1 db és 10 db), az ajánlat, a rendelés és a számla sorának önköltsége a sor mennyiségére érvényes legkisebb beszállítói ár lesz: 1 db-nál az 1 db-os, 10 db-tól a 10 db-os ár. A Dolibarr űrlapja mennyiségtől függetlenül mindig a legkisebb árat javasolja; a modul ezt mentéskor és mennyiségváltáskor igazítja. A kézzel beírt önköltség, az önköltségi ár és az átlagár marad.
+
 ### Export kilépési igazolások
 
 *Számlázás → Vevői számlák → Export kilépési igazolások*: az exportszámlák (EAM, Áfa tv. 98. §) listája a 90 napos határidővel. A számla *Kiviteli MRN* és *Kilépés dátuma* mezője itt vagy a számlán rögzíthető.
@@ -343,6 +347,10 @@ It is only a proposal: another code can be chosen on the line, and the checks at
 The NavOnline PDF templates always take the recipient's name and address **from the third party**. This applies to the proposal, order confirmation, proforma, invoice, shipment, supplier order and supplier proposal. A contact on the document, whether customer, billing or shipping, only adds its name under the partner's name; on the shipment it also adds the phone number and e-mail. The contact's own address is never printed as the recipient.
 
 The shipping contact's address may differ from the partner's. The shipping contact is the document's own, or for a shipment the origin order's. In that case a separate **Delivery address** box under the recipient shows that contact's name and address. So record a delivery address as a shipping contact: on the partner's Contacts/Addresses tab, with the partner's default roles or on the document. On a multi-page shipment the larger header gap caused by the delivery box also stays on the later pages.
+
+### Cost price with quantity-based supplier prices
+
+When a product has several supplier prices by quantity (e.g. 1 pc and 10 pcs), the cost price of a proposal, order or invoice line becomes the lowest supplier price valid for the line quantity: the 1-pc price for 1 pc, the 10-pcs price from 10 pcs. The Dolibarr line form always proposes the lowest price, whatever the quantity; the module corrects it when the line is saved and when its quantity changes. A typed cost price, the product cost price and the average price (PMP) are kept.
 
 ### Export exit proofs
 

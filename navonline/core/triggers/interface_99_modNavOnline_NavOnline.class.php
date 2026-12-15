@@ -151,6 +151,7 @@ class InterfaceNavOnline extends DolibarrTriggers
 			case 'BILL_CANCEL':
 				return $this->billWithdraw($action, $object, $conf);
 			case 'LINEBILL_INSERT':
+				$this->supplierBuyPriceForQty($object);
 				$this->exactExportEurPrice($action, $object);
 				$this->palletDiscount($action, $object);
 				$this->depositVatCode($object);
@@ -158,11 +159,13 @@ class InterfaceNavOnline extends DolibarrTriggers
 				return $this->discountLinesLast($object);
 			case 'LINEPROPAL_INSERT':
 			case 'LINEORDER_INSERT':
+				$this->supplierBuyPriceForQty($object);
 				$this->exactExportEurPrice($action, $object);
 				return $this->palletDiscount($action, $object);
 			case 'LINEBILL_MODIFY':
 			case 'LINEPROPAL_MODIFY':
 			case 'LINEORDER_MODIFY':
+				$this->supplierBuyPriceForQty($object);
 				return $this->palletDiscount($action, $object);
 			case 'CATEGORY_MODIFY':
 				return $this->priceGroup($action, $object);
@@ -1397,6 +1400,71 @@ class InterfaceNavOnline extends DolibarrTriggers
 		}
 		$object->fk_incoterms = $inco;
 		$object->location_incoterms = $loc;
+		return 1;
+	}
+
+	/**
+	 * Cost price (buy price) of a customer document line by quantity: the core line form preselects the lowest supplier
+	 * price of the product whatever the quantity, so with quantity tiers (1 pc / 10 pcs) every line got the 10-pcs price.
+	 * When the line's buy price comes from a supplier price of the product (its id, or the same unit price), it is set to
+	 * the lowest supplier price valid for the line quantity (tier quantity <= line quantity; none: the lowest one, as the
+	 * core). A typed buy price, the cost price or the PMP is left alone. Direct SQL (no LINE*_MODIFY loop).
+	 *
+	 * @param CommonObjectLine $line Line of a proposal, sales order or customer invoice
+	 * @return int
+	 */
+	private function supplierBuyPriceForQty($line)
+	{
+		$tables = array('propaldet', 'commandedet', 'facturedet');
+		if (!is_object($line) || empty($line->id) || empty($line->fk_product) || !in_array($line->table_element ?? '', $tables, true) || (float) $line->qty <= 0) {
+			return 0;
+		}
+		$sql = 'SELECT pfp.rowid, pfp.quantity, pfp.unitprice * (1 - COALESCE(pfp.remise_percent, 0) / 100) AS up';
+		$sql .= ' FROM '.$this->db->prefix().'product_fournisseur_price AS pfp';
+		$sql .= ' INNER JOIN '.$this->db->prefix().'societe AS s ON s.rowid = pfp.fk_soc AND s.status = 1';
+		$sql .= ' WHERE pfp.fk_product = '.((int) $line->fk_product).' AND pfp.entity IN ('.getEntity('productsupplierprice').')';
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			return 0;
+		}
+		$tiers = array();
+		while ($o = $this->db->fetch_object($resql)) {
+			$tiers[] = array('id' => (int) $o->rowid, 'qty' => (float) $o->quantity, 'up' => (float) price2num($o->up, 'MU'));
+		}
+		if (count($tiers) < 2) {
+			return 0;	// one supplier price: the core choice is already the only one
+		}
+		$pa = (float) $line->pa_ht;
+		$fk = (int) ($line->fk_fournprice ?? 0);
+		$fromSupplier = false;
+		foreach ($tiers as $t) {
+			if ($t['id'] === $fk || abs($t['up'] - $pa) < 0.005) {
+				$fromSupplier = true;
+				break;
+			}
+		}
+		if (!$fromSupplier) {
+			return 0;
+		}
+		$best = null;
+		foreach (array(true, false) as $byQty) {
+			foreach ($tiers as $t) {
+				if ((!$byQty || $t['qty'] <= (float) $line->qty) && ($best === null || $t['up'] < $best['up'])) {
+					$best = $t;
+				}
+			}
+			if ($best !== null) {
+				break;
+			}
+		}
+		if ($best === null || (abs($best['up'] - $pa) < 0.005 && $best['id'] === $fk)) {
+			return 0;
+		}
+		if (!$this->db->query('UPDATE '.$this->db->prefix().$line->table_element.' SET buy_price_ht = '.((float) $best['up']).', fk_product_fournisseur_price = '.((int) $best['id']).' WHERE rowid = '.((int) $line->id))) {
+			return $this->softFail('buy price by quantity failed: '.$this->db->lasterror());
+		}
+		$line->pa_ht = $best['up'];
+		$line->fk_fournprice = $best['id'];
 		return 1;
 	}
 
