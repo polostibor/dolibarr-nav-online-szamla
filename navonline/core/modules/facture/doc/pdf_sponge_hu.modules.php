@@ -1809,8 +1809,8 @@ class pdf_sponge_hu extends ModelePDFFactures
 				$posy = $pdf->GetY() + 1;
 			}
 
-			// Show payment mode
-			if (!empty($object->mode_reglement_code)
+			// Show payment mode (NavOnline: not when the payment terms row is printed, it starts with the mode, see navDrawTerms())
+			if (!empty($object->mode_reglement_code) && !$this->navTermsShown($object)
 				&& $object->mode_reglement_code != 'CHQ'
 				&& ($object->mode_reglement_code != 'VIR' || (int) $object->type === Facture::TYPE_DEPOSIT)) {	// NavOnline: the deposit invoice shows how it was paid
 				$lib_mode_reg = $outputlangs->transnoentities("PaymentType".$object->mode_reglement_code) != 'PaymentType'.$object->mode_reglement_code ? $outputlangs->transnoentities("PaymentType".$object->mode_reglement_code) : $outputlangs->convToOutputCharset($object->mode_reglement);
@@ -3174,9 +3174,10 @@ class pdf_sponge_hu extends ModelePDFFactures
 		foreach ((array) $this->navWeight as $wl) {
 			$pair($wl, false);
 		}
-		if ($object->type != 2 && $object->type != 3 && $object->cond_reglement_code && !navonlineFinalInvoiceNoPayment($this->db, $object)) {
-			$lib = ($outputlangs->transnoentities("PaymentCondition".$object->cond_reglement_code) != 'PaymentCondition'.$object->cond_reglement_code) ? $outputlangs->transnoentities("PaymentCondition".$object->cond_reglement_code) : $outputlangs->convToOutputCharset($object->cond_reglement_doc ? $object->cond_reglement_doc : $object->cond_reglement_label);
-			$lib = str_replace('\n', "\n", $lib);
+		if ($this->navTermsShown($object)) {
+			// "<payment mode>, <payment terms>" (user 2026-12-15)
+			$mode = navonlinePaymentModeText($object, $outputlangs);
+			$lib = ($mode !== '' ? $mode.', ' : '').navonlinePaymentTermsText($object, $outputlangs);
 			$label = $outputlangs->transnoentities("PaymentConditions").(is_object($outputlangsbis) ? ' / '.$outputlangsbis->transnoentities("PaymentConditions") : '').':';
 			if ($posy > $start) {
 				$posy += 1;
@@ -3184,6 +3185,18 @@ class pdf_sponge_hu extends ModelePDFFactures
 			$posy = navonlinePdfInfoPair($pdf, $x, $posy, $w, $label, $lib, true) + 0.6;
 		}
 		return $posy;
+	}
+
+	/**
+	 * Is the payment terms row printed (navDrawTerms())? Not on a credit note, a deposit invoice, a final invoice with
+	 * nothing left to pay, or without payment terms.
+	 *
+	 * @param Facture $object Invoice
+	 * @return bool
+	 */
+	private function navTermsShown($object)
+	{
+		return $object->type != 2 && $object->type != 3 && $object->cond_reglement_code && !navonlineFinalInvoiceNoPayment($this->db, $object);
 	}
 
 	/** @var array<int,int> Lines deducting a deposit invoice (final invoice), by line index */

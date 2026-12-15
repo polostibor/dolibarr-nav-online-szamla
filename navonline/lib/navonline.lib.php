@@ -1602,31 +1602,63 @@ function navonlinePdfInfoRows($pdf, $x, $posy, $w, $rows)
 }
 
 /**
- * Payment terms (with the deposit percentage) and payment mode rows, as the core info blocks print them; the mode
- * of a transfer or cheque is left out (the bank block follows) unless $allModes.
+ * Payment terms text of a document (with the deposit percentage), '' if none.
+ *
+ * @param CommonObject $object      Document
+ * @param Translate    $outputlangs Langs
+ * @return string
+ */
+function navonlinePaymentTermsText($object, $outputlangs)
+{
+	if (empty($object->cond_reglement_code) && empty($object->cond_reglement)) {
+		return '';
+	}
+	$code = 'PaymentCondition'.$object->cond_reglement_code;
+	$lib = ($outputlangs->transnoentities($code) != $code) ? $outputlangs->transnoentities($code) : $outputlangs->convToOutputCharset($object->cond_reglement_doc ? $object->cond_reglement_doc : $object->cond_reglement_label);
+	$lib = str_replace('\n', "\n", (string) $lib);
+	if (!empty($object->deposit_percent) && $object->deposit_percent > 0) {
+		$lib = str_replace('__DEPOSIT_PERCENT__', (string) $object->deposit_percent, $lib);
+	}
+	return $lib;
+}
+
+/**
+ * Payment mode name of a document in the output language, '' if none.
+ *
+ * @param CommonObject $object      Document
+ * @param Translate    $outputlangs Langs
+ * @return string
+ */
+function navonlinePaymentModeText($object, $outputlangs)
+{
+	if (empty($object->mode_reglement_code)) {
+		return '';
+	}
+	$key = 'PaymentType'.$object->mode_reglement_code;
+	return ($outputlangs->transnoentities($key) != $key) ? $outputlangs->transnoentities($key) : $outputlangs->convToOutputCharset((string) $object->mode_reglement);
+}
+
+/**
+ * Payment terms row: "Payment Terms: <payment mode>, <payment terms>" (user 2026-12-15: the mode first, on every
+ * document, a transfer too). Without payment terms the mode gets its own row as the core prints it (a transfer or
+ * cheque is left out there, the bank block follows) unless $allModes.
  *
  * @param CommonObject $object      Document
  * @param Translate    $outputlangs Langs
  * @param bool         $withTerms   Payment terms
  * @param bool         $withMode    Payment mode
- * @param bool         $allModes    Also transfer / cheque
+ * @param bool         $allModes    Mode row also for transfer / cheque
  * @return array<int,array{0:string,1:string}>
  */
 function navonlinePdfTermRows($object, $outputlangs, $withTerms = true, $withMode = true, $allModes = false)
 {
 	$rows = array();
-	if ($withTerms && (!empty($object->cond_reglement_code) || !empty($object->cond_reglement))) {
-		$code = 'PaymentCondition'.$object->cond_reglement_code;
-		$lib = ($outputlangs->transnoentities($code) != $code) ? $outputlangs->transnoentities($code) : $outputlangs->convToOutputCharset($object->cond_reglement_doc ? $object->cond_reglement_doc : $object->cond_reglement_label);
-		$lib = str_replace('\n', "\n", (string) $lib);
-		if (!empty($object->deposit_percent) && $object->deposit_percent > 0) {
-			$lib = str_replace('__DEPOSIT_PERCENT__', (string) $object->deposit_percent, $lib);
-		}
-		$rows[] = array($outputlangs->transnoentities('PaymentConditions'), $lib);
-	}
-	if ($withMode && !empty($object->mode_reglement_code) && ($allModes || !in_array($object->mode_reglement_code, array('CHQ', 'VIR'), true))) {
-		$key = 'PaymentType'.$object->mode_reglement_code;
-		$rows[] = array($outputlangs->transnoentities('PaymentMode'), ($outputlangs->transnoentities($key) != $key) ? $outputlangs->transnoentities($key) : $outputlangs->convToOutputCharset((string) $object->mode_reglement));
+	$terms = $withTerms ? navonlinePaymentTermsText($object, $outputlangs) : '';
+	$mode = $withMode ? navonlinePaymentModeText($object, $outputlangs) : '';
+	if ($terms !== '') {
+		$rows[] = array($outputlangs->transnoentities('PaymentConditions'), ($mode !== '' ? $mode.', ' : '').$terms);
+	} elseif ($mode !== '' && ($allModes || !in_array($object->mode_reglement_code, array('CHQ', 'VIR'), true))) {
+		$rows[] = array($outputlangs->transnoentities('PaymentMode'), $mode);
 	}
 	return $rows;
 }
