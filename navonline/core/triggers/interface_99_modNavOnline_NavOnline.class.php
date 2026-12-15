@@ -176,6 +176,9 @@ class InterfaceNavOnline extends DolibarrTriggers
 				return $this->cashNegativeWarning((int) ($object->fk_account ?: ($object->accountid ?? 0)), (int) ($object->datep ?? 0));
 			case 'STOCK_MOVEMENT':
 				return $this->plainStockMovementLabel($object);
+			case 'PRODUCT_CREATE':
+			case 'PRODUCT_MODIFY':
+				return $this->noProductSurface($object);
 			case 'BILL_SUPPLIER_VALIDATE':
 				// Supplier credit note recorded from NAV: reduces the remain to pay of its original invoice
 				if (is_object($object) && ($object->element ?? '') === 'invoice_supplier' && !empty($object->id)) {
@@ -1394,6 +1397,26 @@ class InterfaceNavOnline extends DolibarrTriggers
 		}
 		$object->fk_incoterms = $inco;
 		$object->location_incoterms = $loc;
+		return 1;
+	}
+
+	/**
+	 * Products have no surface (user 2026-12-15; the field is hidden with PRODUCT_DISABLE_SURFACE): the core
+	 * Product::update() fills an empty surface with length × width on every save, so it is cleared again here.
+	 *
+	 * @param Product $object Product
+	 * @return int
+	 */
+	private function noProductSurface($object)
+	{
+		if (!is_object($object) || ($object->element ?? '') !== 'product' || empty($object->id) || empty($object->surface)) {
+			return 0;
+		}
+		if (!$this->db->query('UPDATE '.$this->db->prefix().'product SET surface = NULL, surface_units = NULL WHERE rowid = '.((int) $object->id))) {
+			return 0;
+		}
+		$object->surface = null;
+		$object->surface_units = null;
 		return 1;
 	}
 
