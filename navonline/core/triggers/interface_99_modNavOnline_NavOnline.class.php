@@ -1638,6 +1638,9 @@ class InterfaceNavOnline extends DolibarrTriggers
 		if ($current === $target) {
 			return 0;
 		}
+		if ($object->fk_account > 0 && $this->accountCurrency($current) === $currency) {
+			return 0; // an account chosen on the document in its own currency is kept
+		}
 		if ($object->fk_account <= 0 && $currency === $main && $this->accountCurrency($current) === $main) {
 			return 0; // empty = default HUF account: already right
 		}
@@ -1792,13 +1795,17 @@ class InterfaceNavOnline extends DolibarrTriggers
 	}
 
 	/**
+	 * Only accounts with an IBAN count: the document prints the account for a bank transfer, and the Barion balances
+	 * (current accounts since 2026-12-01, no IBAN) would otherwise make HUF and EUR ambiguous.
+	 *
 	 * @param string $currency ISO code
-	 * @return int Id of the single open current bank account in that currency, 0 if none or several
+	 * @return int Id of the single open current bank account with an IBAN in that currency, 0 if none or several
 	 */
 	private function singleAccountInCurrency($currency)
 	{
 		$sql = 'SELECT rowid FROM '.$this->db->prefix().'bank_account';
 		$sql .= " WHERE clos = 0 AND courant = 1 AND currency_code = '".$this->db->escape($currency)."'";
+		$sql .= " AND iban_prefix IS NOT NULL AND iban_prefix <> ''";
 		$sql .= ' AND entity IN ('.getEntity('bank_account').')';
 		$resql = $this->db->query($sql);
 		if (!$resql || $this->db->num_rows($resql) !== 1) {
