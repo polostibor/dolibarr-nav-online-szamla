@@ -715,6 +715,25 @@ JS;
 	}
 
 	/**
+	 * Purchase order list: the planned delivery date column is headed "Vállalási határidő" as on the order card
+	 * (DateDeliveryPlanned) instead of the core "Szállítási dátum" (DeliveryDate; user 2026-12-17). Only this list: the
+	 * DeliveryDate translation is used elsewhere too. Runs through the "main" hook context.
+	 *
+	 * @param array<string,mixed> $parameters  Hook parameters (arrayfields by reference)
+	 * @param CommonObject        $object      Purchase order
+	 * @param string              $action      Action
+	 * @param HookManager         $hookmanager Hook manager
+	 * @return int
+	 */
+	public function completeArrayFields($parameters, &$object, &$action, $hookmanager)
+	{
+		if (in_array('supplierorderlist', explode(':', (string) ($parameters['context'] ?? '')), true) && isset($parameters['arrayfields']['cf.date_livraison'])) {
+			$parameters['arrayfields']['cf.date_livraison']['label'] = 'DateDeliveryPlanned';
+		}
+		return 0;
+	}
+
+	/**
 	 * Visszáru: make the stock movements of a credit note (after the confirmation dialog).
 	 *
 	 * @param array<string,mixed> $parameters  Hook parameters
