@@ -93,12 +93,14 @@ class InterfaceNavOnline extends DolibarrTriggers
 			case 'SHIPPING_CREATE':
 				return $this->defaultIncoterms($object);
 			case 'BILL_CREATE':
+				$this->shippingContactFromOrigin($object);
 				$this->defaultIncoterms($object);
 				$this->creditNoteSourceRate($object);
 				$this->bankAccountForCurrency($object, $conf);
 				return $this->deliveryDateFromShipment($object);
 			case 'PROPAL_CREATE':
 			case 'ORDER_CREATE':
+				$this->shippingContactFromOrigin($object);
 				$this->defaultIncoterms($object);
 				return $this->bankAccountForCurrency($object, $conf);
 			case 'BILL_MODIFY':
@@ -1466,6 +1468,42 @@ class InterfaceNavOnline extends DolibarrTriggers
 		$line->pa_ht = $best['up'];
 		$line->fk_fournprice = $best['id'];
 		return 1;
+	}
+
+	/**
+	 * A document made from a proposal or an order keeps the shipping contacts of that document: the core trigger
+	 * ContactRoles (interface_90, runs before this one) adds the partner's default SHIPPING contact (the Naturasoft
+	 * postal addresses since 2026-12-17) next to the copied ones, or where the source document had none on purpose
+	 * (a webshop order delivered to the partner's own address). Those additions are removed here.
+	 *
+	 * @param CommonObject $object New proposal, order or invoice
+	 * @return int
+	 */
+	private function shippingContactFromOrigin($object)
+	{
+		$origin = (string) (!empty($object->origin_type) ? $object->origin_type : ($object->origin ?? ''));
+		$originId = (int) ($object->origin_id ?? 0);
+		$map = array('propal' => 'propal', 'commande' => 'commande', 'order' => 'commande');
+		if (empty($object->id) || $originId <= 0 || !isset($map[$origin]) || !method_exists($object, 'liste_contact')) {
+			return 0;
+		}
+		$keep = array();
+		$sql = 'SELECT ec.fk_socpeople FROM '.$this->db->prefix().'element_contact ec JOIN '.$this->db->prefix().'c_type_contact t ON t.rowid = ec.fk_c_type_contact';
+		$sql .= " WHERE t.element = '".$this->db->escape($map[$origin])."' AND t.source = 'external' AND t.code = 'SHIPPING' AND ec.element_id = ".$originId;
+		$res = $this->db->query($sql);
+		if (!$res) {
+			return 0;
+		}
+		while ($o = $this->db->fetch_object($res)) {
+			$keep[(int) $o->fk_socpeople] = true;
+		}
+		$n = 0;
+		foreach ((array) $object->liste_contact(-1, 'external', 0, 'SHIPPING') as $c) {
+			if (empty($keep[(int) $c['id']]) && $object->delete_contact((int) $c['rowid'], 1) > 0) {
+				$n++;
+			}
+		}
+		return $n ? 1 : 0;
 	}
 
 	/**

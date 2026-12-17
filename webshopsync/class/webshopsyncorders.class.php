@@ -475,6 +475,11 @@ class WebshopSyncOrders
 			if (abs($gross - (float) $plan['totals']['shop_ttc']) >= 0.005) {
 				throw new Exception('a megrendelés bruttója '.price2num($gross, 'MT').' '.$cur.' ≠ bolt '.$plan['totals']['shop_ttc']);
 			}
+			// The delivery address of the shop order counts: the partner's default shipping contact (Naturasoft postal
+			// address, added by the core ContactRoles trigger on create) is removed first
+			foreach ((array) $cmd->liste_contact(-1, 'external', 0, 'SHIPPING') as $c) {
+				$cmd->delete_contact((int) $c['rowid'], 1);
+			}
 			// Billing / shipping contact when the address differs from the partner's
 			foreach (array('BILLING' => 'address_invoice', 'SHIPPING' => 'address_delivery') as $type => $k) {
 				$cid = $this->ensureContact($soc, (array) ($o[$k] ?? array()), $user);

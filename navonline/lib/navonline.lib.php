@@ -1871,9 +1871,12 @@ function navonlinePdfShippingAddressBox($pdf, $db, $object, $outputlangs, $outpu
 	$ids2 = array_filter(array($company->tva_intra ?? '', $company->idprof1 ?? '', $company->idprof2 ?? '', $company->idprof3 ?? '', $company->idprof4 ?? ''), function ($v) {
 		return trim((string) $v) !== '';
 	});
+	// A contact named as the company (the Naturasoft postal addresses) does not repeat the name printed above it; no
+	// empty lines (an empty address part left one before the country)
+	$names = array(mb_strtolower(trim((string) $name)), mb_strtolower(trim((string) $company->name)));
 	$keep = array();
 	foreach (explode("\n", (string) $text) as $l) {
-		$drop = false;
+		$drop = trim($l) === '' || in_array(mb_strtolower(trim($l)), $names, true);
 		foreach ($ids2 as $v) {
 			if (strpos($l, ': ') !== false && strpos($l, (string) $v) !== false) {
 				$drop = true;
