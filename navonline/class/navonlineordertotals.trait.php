@@ -22,7 +22,8 @@
  *
  * Copy of pdf_eratosthene::drawTotalTable() (Dolibarr 24.0). The only change: with a second language the labels
  * ("Total (excl. tax) / Összesen (nettó)") do not fit the 50 mm column, wrap, and the next row overlaps them; the label
- * column is then 112-176 mm, as on the sponge_hu invoice. After a Dolibarr upgrade compare it with the core function.
+ * column is then 112-176 mm, as on the sponge_hu invoice. Without any VAT a "Total VAT 0,00" row is printed all the same,
+ * as on the purchase order (user 2026-12-17). After a Dolibarr upgrade compare it with the core function.
  */
 
 /**
@@ -265,6 +266,16 @@ trait NavOnlineOrderTotalTable
 						$pdf->SetXY($col2x, $tab2_top + $tab2_hl * $index);
 						$pdf->MultiCell($largcol2, $tab2_hl, price(price2num($tvaval['amount'], 'MT'), 0, $outputlangs), 0, 'R', true);
 					}
+				}
+
+				// NavOnline: without any VAT (0% lines) a "Total VAT 0,00" row all the same, as on the purchase order
+				// (pdf_cornas_hu; user 2026-12-17)
+				if (!$this->atleastoneratenotnull) {
+					$index++;
+					$pdf->SetXY($col1x, $tab2_top + $tab2_hl * $index);
+					$pdf->MultiCell($col2x - $col1x, $tab2_hl, $outputlangs->transcountrynoentities("TotalVAT", $mysoc->country_code).(is_object($outputlangsbis) ? ' / '.$outputlangsbis->transcountrynoentities("TotalVAT", $mysoc->country_code) : ''), 0, 'L', true);
+					$pdf->SetXY($col2x, $tab2_top + $tab2_hl * $index);
+					$pdf->MultiCell($largcol2, $tab2_hl, price((isModEnabled("multicurrency") && $object->multicurrency_tx != 1) ? $object->multicurrency_total_tva : $object->total_tva, 0, $outputlangs), 0, 'R', true);
 				}
 
 				//Local tax 1 after VAT
